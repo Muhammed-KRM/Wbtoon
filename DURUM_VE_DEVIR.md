@@ -9,14 +9,18 @@
 ## 1. Aktif Devir Kimliği
 | Alan | Değer |
 | :--- | :--- |
-| **Devir Numarası** | **`#009`** (Ön Kontrol & Faz 5.5 Mobil/Koyu Mod Cilası — Koyu Mod Beyaz Çerçeve/Navbar/Geri Oku, Aktif Sekme Kontrastı, Tek Satır Mobil Üst Bar) |
-| **Son Güncelleme (ISO-8601)** | `2026-12-01T17:59:00+03:00` |
+| **Devir Numarası** | **`#010`** (Faz 6 Tamamlandı — Android Yüzen Balon, Windows Rust WGC + Tıklama-Geçiren Overlay, `.NET /live`, iOS Eklentileri) |
+| **Son Güncelleme (ISO-8601)** | `2026-12-01T18:13:00+03:00` |
 | **Ortam / Donanım** | `Windows`, `NVIDIA GeForce GTX 1650 (4096 MiB)`, `15.9 GB RAM`, `.NET 10.0.403`, `Python 3.12.16 (.venv)`, `ONNX Runtime 1.24.4 CUDA`, `Angular 22.3 / Node v26.13.0`, `Flutter 3.50.1 / Dart 3.14.0`, `Rust/Cargo 1.100.1`, `adb 37.0.3`, `Docker 29.8.1` |
-| **Aktif Test / Kalite Kapısı** | `.NET UnitTests: 28/28 PASS` \| `.NET IntegrationTests: 5/5 PASS` \| `Python ruff: 0 Error` \| `Python pytest: 30/30 PASS` \| `TS universal-capture Vitest: 4/4 PASS` \| `RemixIcon Audit: 3229/3229 glif PASS` \| `Angular Vitest: 9/9 PASS (0 Warning)` \| `Flutter test: 6/6 PASS` \| `Rust cargo test: 4/4 PASS` \| **Toplam: 86/86 Test PASS** |
+| **Aktif Test / Kalite Kapısı** | `.NET UnitTests: 29/29 PASS` \| `.NET IntegrationTests: 5/5 PASS` \| `Python ruff: 0 Error` \| `Python pytest: 30/30 PASS` \| `TS universal-capture Vitest: 4/4 PASS` \| `RemixIcon Audit: 3229/3229 glif PASS` \| `Angular Vitest: 9/9 PASS (0 Warning)` \| `Flutter test: 10/10 PASS` \| `Rust cargo test: 8/8 PASS` \| **Toplam: 95/95 Test PASS** |
 | **Aktif Branch / Uzak Repo** | `main` (`https://github.com/Muhammed-KRM/Wbtoon.git`) |
 
-## 2. Tamamlanan İşler Geçmişi (`Devir #009 .. #001`)
-- ✅ **Devir #009 (Faz 5.5 Son Kontrol & Mobil/Koyu Mod Cila Paketi):**
+## 2. Tamamlanan İşler Geçmişi (`Devir #010 .. #001`)
+- ✅ **Devir #010 (Faz 6 — Bağımsız Yüzen Ekran Çevirici & Çok Platform Overlay):** (`81d6a36`).
+  - **Faz 6.1 (Android & Flutter):** `AndroidManifest.xml` izinleri, `MediaProjectionCapture.kt` (Android 14+ uyumlu yakalama + luma scroll-debounce), `BubbleOverlayService.kt` (sürüklenebilir `[ WB ]` tetikleyici + şeffaf Türkçe Canvas), `MainActivity.kt` (`com.wbtoon.mobile/bubble` kanalı), `BubbleControlScreen` & `BubbleOverlayController` + `bubble_overlay_test.dart`.
+  - **Faz 6.2 (.NET /live + Rust WGC + Angular):** `POST /api/v1/translate/live` (`LiveScreenTranslateTests`), Rust `windows-sys` ile `wgc_capture.rs` (`PerMonitorV2` DPI + BitBlt + `ScrollDebounceTracker`) & `transparent_overlay.rs` (`WS_EX_LAYERED|WS_EX_TRANSPARENT`), Angular `ScreenTranslatorComponent` (`/screen-translate`, `EKRAN` aracı).
+  - **Faz 6.3 (iOS & Mod Geçişi):** `ios/SafariExtension/*`, `ios/ShareExtension/ShareViewController.swift`, `server_mode_backend_test.dart` (`DirectMode` ↔ `ServerMode`).
+- ✅ **Devir #009 (Faz 5.5 Son Kontrol & Mobil/Koyu Mod Cila Paketi):** (`8156ff2`).
   - Koyu modda sol menü rayı, üst bar ayırıcıları (`--wb-chrome-divider: #e6e0d4`), `68px` ray hizalı ok-ikonlu `GERİ` tuşu ve aktif sekme/butonlar (`--wb-active-bg: #f3efe6`, `--wb-active-fg: #141413`) yüksek kontrastlı hale getirildi.
   - Mobilde (`< 860px`) üst bar tek satıra sığdırıldı (`48px`), `ADIM 1` dil seçenekleri düzenli hizalandı ve dokunmatikte taşan tooltip'ler gizlendi; `quality-gate.ps1` (`86/86 PASS`, `0 Warning`) ve canlı `5301`/`5305` sağlık kontrolleri doğrulandı.
 - ✅ **Devir #008 (Faz 5.5 Final — Retro Dark Mode, Görünmeyen İkon Düzeltmesi & Doğrudan İşlem Yaptıran UX):**
