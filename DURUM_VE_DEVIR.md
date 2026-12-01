@@ -9,13 +9,18 @@
 ## 1. Aktif Devir Kimliği
 | Alan | Değer |
 | :--- | :--- |
-| **Devir Numarası** | **`#004`** (Faz 3 Tamamlandı — Akıllı Seri Sözlüğü & Guard, 3-Yönlü Stream Depolama, 15sn Heartbeat/Zombi Kurtarma/Kuyruk, Birebir Yazı Stili/Renk/Kontur/Baloncuksuz Klonlama & Angular 22.3 Arayüzü) |
-| **Son Güncelleme (ISO-8601)** | `2026-12-01T15:35:00+03:00` |
-| **Ortam / Donanım** | `Windows`, `NVIDIA GeForce GTX 1650 (4096 MiB)`, `15.9 GB RAM`, `.NET 10.0.403`, `Python 3.12.16 (.venv)`, `ONNX Runtime 1.24.4 CUDA`, `Angular 22.3 / Node v26.13.0`, `Docker 29.8.1` |
-| **Aktif Test / Kalite Kapısı** | `.NET UnitTests: 28/28 PASS` \| `.NET IntegrationTests (Postgres 5435 + MinIO 9020): 5/5 PASS` \| `Python ruff: 0 Error` \| `Python pytest: 30/30 PASS` \| `Angular 22.3 Vitest: 7/7 PASS` \| `Angular 22.3 Build: PASS` \| **Toplam: 70/70 Test PASS** |
+| **Devir Numarası** | **`#005`** (Faz 4 Tamamlandı — Flutter 3.50.1 Mobil MVP: Sunucusuz Telefon Modu `Direct Mode` + `Server Mode` + SQLite WAL + Android SAF/Drive + `120 fps` Okuyucu) |
+| **Son Güncelleme (ISO-8601)** | `2026-12-01T16:08:00+03:00` |
+| **Ortam / Donanım** | `Windows`, `NVIDIA GeForce GTX 1650 (4096 MiB)`, `15.9 GB RAM`, `.NET 10.0.403`, `Python 3.12.16 (.venv)`, `ONNX Runtime 1.24.4 CUDA`, `Angular 22.3 / Node v26.13.0`, `Flutter 3.50.1 / Dart 3.14.0`, `Rust/Cargo 1.100.1`, `adb 37.0.3`, `Docker 29.8.1` |
+| **Aktif Test / Kalite Kapısı** | `.NET UnitTests: 28/28 PASS` \| `.NET IntegrationTests: 5/5 PASS` \| `Python ruff: 0 Error` \| `Python pytest: 30/30 PASS` \| `Angular 22.3 Vitest: 7/7 PASS` \| `Flutter analyze: 0 Issue` \| `Flutter test: 6/6 PASS` \| **Toplam: 76/76 Test PASS** |
 | **Aktif Branch / Uzak Repo** | `main` (`https://github.com/Muhammed-KRM/Wbtoon.git`) |
 
-## 2. Tamamlanan İşler Geçmişi (`Devir #004 .. #001`)
+## 2. Tamamlanan İşler Geçmişi (`Devir #005 .. #001`)
+- ✅ **Devir #005 (Faz 4 — Flutter 3.50.1 Mobil MVP: Sunucusuz Telefon Modu `Direct Mode` & `Server Mode`):**
+  - **Araç Kurulumları:** `Flutter 3.50.1 Stable (Dart 3.14.0)`, `Google.PlatformTools (adb 37.0.3)`, `Rustlang.Rustup (cargo 1.100.1)` kuruldu; Faz 3.4 konuşma balonu ince kalınlık (`wght=580`) ayarı canlı görselle doğrulandı (`e010a1e`).
+  - **Faz 4.1 (`src/mobile/` Çekirdek & Depolama):** `SecretMasker` (`sk-`/`AIza`/`Bearer` maskeleme), `LocalDb` (`sqlite3` WAL modu, seri, bölüm, sözlük, SHA-256 önbellek ve `local_diagnostic_logs` JSON dışa aktarma), `CbzArchiveLoader`, `FolderStorage` (Uygulama Klasörü / `SafFolderWriter.kt` / `GoogleDriveClient`), debug-özel `network_security_config.xml`.
+  - **Faz 4.2 (`Direct Mode` & `Server Mode` Arka Uçları):** `ITranslationBackend`, `DirectLlmClient` (OpenAI/Proxy/Gemini, `<think>` temizliği, kilitli sözlük + ünsüz yumuşaması guard'ı, tek çağrı `styleHint` & `glossaryCandidates`), `MobileOcrAndStyle` (`ML Kit v2` + filigran koruma + piksel stil analizörü), `MobileInpainterAndTypesetter` (`OnnxMobileInpainter.kt`/`.swift` + Flutter Canvas Türkçe bundled font dizgi), `DirectModeBackend`, `ServerModeBackend`.
+  - **Faz 4.3 (UI & Canlı Doğrulama):** `WebtoonReaderScreen` (`InteractiveViewer` + `scrollCacheExtent` + `.cbz`/görsel + katman inceleme), `MobileLibraryScreen`, `MobileGlossaryScreen`, `MobileSettingsScreen` (Direct/Server + 6 Aşama + Gemini 4 / 3.8 Flash ön-ayarı + teşhis logları), `main.dart` (`runZonedGuarded`), canlı Antigravity Proxy (`gemini-3.8-flash-tiered`) Dart E2E testi (`LIVE_DIRECT_OK`).
 - ✅ **Devir #004 (Faz 3 — Akıllı Sözlük, 3-Yönlü Depolama, Heartbeat Kuyruk ve Stil/Font Klonlama):**
   - **Faz 3.1 (`src/backend/` — Seri Kelime Havuzu & Guard):** `Phase3WorkflowAndGlossarySchema` EF Core migration'ı (`pgvector(384)`, `LastHeartbeatAt`, `DownloadQueueItems` alanları), `GlossaryRetrievalService` (exact + trigram + `pgvector` RRF hibrit sıralama, CRUD, JSON import/export), `DeterministicGlossaryGuard` (kilitli terim + Türkçe ünsüz yumuşaması denetimi), `UnifiedLlmClient` tek-çağrıda `styleHint` ve `glossaryCandidates` çıkarımı, `SeriesController` (`/api/v1/series`).
   - **Faz 3.2 (`src/backend/` — 3-Yönlü Stream Depolama):** `MinioR2StorageProvider` (`Minio 6.*` S3 stream yükleme/okuma), `GoogleDriveStorageProvider` (multipart stream yükleme + `alt=media` okuma), `StorageRouter` (`LocalFolder` / `CloudR2Minio` / `GoogleDrive` + güvenli okuma yönlendirmesi).
@@ -37,7 +42,6 @@
 - Başlatma: `.\baslat.bat` | Güvenli durdurma: `.\durdur.bat` | Tüm test/kalite kapısı: `powershell -ExecutionPolicy Bypass -File infra\scripts\quality-gate.ps1`.
 
 ## 5. Sıradaki İlk İş
-- **Faz 4 — Mobil Uygulama MVP (`Flutter 3.50`): Sunucusuz Bağımsız Telefon Modu (`Direct Mode`):**
-  1. **Faz 4.1:** `ITranslationBackend`, `Drift` yerel SQLite WAL, Android `SafFolderWriter.kt` ve `network_security_config.xml` (Debug).
-  2. **Faz 4.2:** `DirectModeBackend` (`Google ML Kit v2` + `onnxruntime-android` INT8 LaMa + `direct_llm_client.dart` + Flutter stil klonlamalı typesetter).
-  3. **Faz 4.3:** `120 fps` sıfır-OOM dikey okuyucu (`ListView.builder`) ve mobil 6 aşamalı model ayar ekranı.
+- **Faz 5 — Evrensel Gömülü Tarayıcı ve Tek / Çoklu Bölüm / Çoklu Seri Sıralı İndirici (`universal-capture` + Mobil WebView + Tauri 2.13)**
+  1. **Faz 5.1:** `src/packages/universal-capture/` ortak TypeScript çekirdeği (`dom-ranker.ts`, `image-filter.ts`, `network-hook.ts`, `scroll-stitcher.ts`, `chapter-link-detector.ts`, `element-picker.ts`, `safety-guard.ts` + `Vitest` testleri).
+  2. **Faz 5.2 & 5.3:** Mobil Uygulama İçi Tarayıcı (`WebViewImageInterceptor.kt` + `WKWebViewBridge.swift` + `mobile_browser_screen.dart`) ve Masaüstü `Angular 22.3` + `Tauri 2.13` Gömülü Tarayıcı & Yerel FS İndirici.

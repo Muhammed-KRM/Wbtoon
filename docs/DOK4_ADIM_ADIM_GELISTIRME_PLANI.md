@@ -415,27 +415,36 @@ src\web-desktop\
 #### F. Mobil Uygulama (`Flutter 3.50` + Native `Kotlin` & `Swift` — `src/mobile/`)
 ```text
 src\mobile\
-├── pubspec.yaml                                         # Flutter 3.50, riverpod, drift (SQLite WAL), dio, google_mlkit_text_recognition
+├── pubspec.yaml                                         # Flutter 3.50.1, riverpod, sqlite3 (WAL), dio, google_mlkit_text_recognition, archive, image
 ├── lib\
-│   ├── main.dart                                        # Global hata yakalayici (runZonedGuarded -> LocalDiagnosticLog) ve uygulama baslangici
+│   ├── main.dart                                        # Global hata yakalayici (runZonedGuarded -> LocalDiagnosticLogs) ve 4 sekmeli kabuk
 │   ├── core\
+│   │   ├── models\
+│   │   │   └── mobile_models.dart                       # TranslationMode (direct/server), 6-asamali ayar, katman & teşhis modelleri
+│   │   ├── state\
+│   │   │   └── mobile_providers.dart                    # Riverpod Direct/Server backend, okuma oturumu ve Gemini 4/3.8 Flash on-ayar saglayicilari
 │   │   ├── backend\
 │   │   │   ├── translation_backend.dart                 # ITranslationBackend soyut arayuzu (arayuz hangi modda oldugunu bilmez)
-│   │   │   ├── direct_mode_backend.dart                 # Sunucusuz Mod ($0/ay): ML Kit v2 + Kotlin/Swift ONNX LaMa + direkt LLM API + Typesetter
-│   │   │   └── server_mode_backend.dart                 # Sunucu Modu: .NET 10 API (USB adb reverse localhost / Hetzner VPS) + SignalR
+│   │   │   ├── direct_mode_backend.dart                 # Sunucusuz Mod ($0/ay): ML Kit v2 + OnnxMobileInpainter + direkt LLM + Canvas Typesetter
+│   │   │   └── server_mode_backend.dart                 # Sunucu Modu: .NET 10 API (USB adb reverse / VPS) istemcisi
 │   │   ├── storage\
-│   │   │   ├── local_db.dart                            # Drift (SQLite WAL): Yerel seri, bolum, kelime havuzu ve LocalDiagnosticLogs
-│   │   │   ├── folder_storage.dart                    # Android SAF / iOS Documents izinli klasor yazici
+│   │   │   ├── local_db.dart                            # SQLite WAL: Yerel seri, bolum, sozluk, SHA-256 cache ve LocalDiagnosticLogs
+│   │   │   ├── secret_masker.dart                       # Log yazilmadan once API/Bearer anahtarlarini maskeleyen yardimci
+│   │   │   ├── cbz_archive_loader.dart                  # .cbz / .zip cizgi roman arsivlerinden sirali sayfa okuyucu
+│   │   │   ├── folder_storage.dart                    # Uygulama klasoru / Android SAF / Google Drive 3-yonlu yonlendirici
 │   │   │   └── google_drive_client.dart                 # Mobilden dogrudan Google Drive API ile secilen klasore yedekleme/indirme
+│   │   ├── vision\
+│   │   │   ├── mobile_ocr_and_style.dart                # ML Kit v2 OCR koprusu, URL/filigran koruyucu ve piksel stil cikarici
+│   │   │   └── mobile_inpainter_typesetter.dart         # Duz-balon / INT8 LaMa koprusu / yama onarimi ve Canvas Turkce typesetter
 │   │   └── llm\
-│   │       └── direct_llm_client.dart                   # Direct Mode'da Gemini/Proxy/OpenAI/DeepSeek API cagrisi + <think> temizligi + sozluk enjeksiyonu
+│   │       └── direct_llm_client.dart                   # Direct Mode'da Gemini/Proxy/OpenAI/DeepSeek + `<think>` temizligi + sozluk guard
 │   ├── features\
-│   │   ├── browser\                                     # Uygulama ici tarayici (Google acilis, canli viewport cevirisi, element picker, toplu indirme)
-│   │   ├── bubble_control\                              # Android Yuzen Balon izin sihirbazi, mod secimi (manuel/otomatik) ve overlay ayarlari
-│   │   ├── reader\                                      # ListView.builder + cacheExtent sifir-OOM 120fps dikey webtoon okuyucu + zoom
-│   │   ├── library\                                     # Seri/bolum listesi, indirme kuyrugu ve depolama hedefi secimi
-│   │   ├── glossary\                                    # Seri kelime havuzu yonetimi
-│   │   └── settings\                                    # Direct/Server gecisi, 6 asamali model/proxy ayarlari, diagnostic log disari aktarma
+│   │   ├── browser\                                     # [Faz 5.2] Uygulama ici tarayici (Google acilis, canli yakalama, element picker, kuyruk)
+│   │   ├── bubble_control\                              # [Faz 6.1] Android Yuzen Balon izin sihirbazi ve overlay ayarlari
+│   │   ├── reader\webtoon_reader_screen.dart            # InteractiveViewer + ListView.builder(scrollCacheExtent) sifir-OOM dikey okuyucu + katmanlar
+│   │   ├── library\mobile_library_screen.dart           # Cevrilen seri listesi & 3-yonlu mobil depolama secici
+│   │   ├── glossary\mobile_glossary_screen.dart         # Seri kelime havuzu CRUD & kilitli guard anahtari
+│   │   └── settings\mobile_settings_screen.dart         # Direct/Server gecisi, 6 asamali model/proxy ayarlari, diagnostic log disari aktarma
 ├── android\app\src\main\kotlin\...\
 │   ├── MainActivity.kt                                  # Flutter MethodChannel / EventChannel koprusu
 │   ├── BubbleOverlayService.kt                          # SYSTEM_ALERT_WINDOW yuzen kontrol balonu + ekran ustu seffaf Turkce metin katmani
@@ -827,9 +836,10 @@ flowchart LR
     cargo --version
     rustc --version
 
-    # 5. Android Platform-Tools (adb) ve Flutter 3.50 (Mobil uygulama ve USB adb reverse icin)
+    # 5. Android Platform-Tools (adb) ve Flutter 3.50.1 (Mobil uygulama ve USB adb reverse icin)
     winget install --id Google.PlatformTools -e --accept-source-agreements --accept-package-agreements
-    winget install --id Google.Flutter -e --accept-source-agreements --accept-package-agreements
+    curl.exe -L -sS "https://storage.googleapis.com/flutter_infra_release/releases/stable/windows/flutter_windows_3.50.1-stable.zip" -o "$env:TEMP\flutter.zip"
+    tar.exe -xf "$env:TEMP\flutter.zip" -C "$env:USERPROFILE"
     adb version
     flutter doctor -v
     ```
