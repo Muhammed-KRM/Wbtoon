@@ -16,310 +16,193 @@ import { WebtoonViewerComponent } from './webtoon-viewer.component';
   standalone: true,
   imports: [CommonModule, FormsModule, RouterLink, WebtoonViewerComponent],
   template: `
-    <div class="studio-page">
-      <section class="panel upload-card">
-        <div class="card-header">
+    <div class="wb-dock-stack">
+      <!-- PROGRESSIVE WORKFLOW STEP STRIP -->
+      <div class="wb-step-strip">
+        <div class="wb-step-item" [class.active]="!isTranslating() && !result()" [class.done]="result() !== null">
+          <i class="ri-upload-2-line"></i>
+          <span>01 // SAYFA YÜKLE</span>
+        </div>
+        <div class="wb-step-item" [class.active]="isTranslating()" [class.done]="result() !== null">
+          <i class="ri-cpu-line"></i>
+          <span>02 // AI ÇEVİRİ &amp; DİZGİ</span>
+        </div>
+        <div class="wb-step-item" [class.active]="result() !== null">
+          <i class="ri-book-open-line"></i>
+          <span>03 // TÜRKÇE OKUYUCU</span>
+        </div>
+      </div>
+
+      @if (!result()) {
+        <div class="wb-pane-header">
           <div>
-            <h2>Webtoon Sayfa Çeviri Stüdyosu</h2>
-            <p class="subtitle">
-              Tekli veya çoklu uzun şerit görselleri yükleyin; Stitch + OCR + AI Çeviri + LaMa Inpaint + Türkçe Dizgi anında çalışsın.
-            </p>
+            <h2><i class="ri-translate-2"></i> WEBTOON SAYFA ÇEVİRİ STÜDYOSU</h2>
+            <p class="wb-sub">1) Görselleri seç ve kaynak dili işaretle → 2) Türkçeye Çevir butonuna bas.</p>
           </div>
-          <span class="signalr-pill" [class.ok]="signalr.connectionState() === 'connected'">
-            SignalR: {{ signalr.connectionState() }}
+          <span class="wb-tag" [class.live]="signalr.connectionState() === 'connected'">
+            <i class="ri-broadcast-line"></i> SignalR: {{ signalr.connectionState() }}
           </span>
         </div>
 
-        <div class="form-grid">
-          <label>
-            <span>Seri Adı</span>
-            <input type="text" [(ngModel)]="seriesTitle" placeholder="The Return of the Crazy Demon" />
-          </label>
-          <label>
-            <span>Bölüm No</span>
-            <input type="number" [(ngModel)]="chapterNumber" min="0" step="0.5" />
-          </label>
-          <label>
-            <span>Kaynak Dil</span>
-            <select [(ngModel)]="sourceLang">
-              <option value="en">İngilizce (en)</option>
-              <option value="ko">Korece (ko)</option>
-              <option value="ja">Japonca (ja)</option>
-              <option value="auto">Otomatik (auto)</option>
-            </select>
-          </label>
-          <label>
-            <span>Hedef Dil</span>
-            <select [(ngModel)]="targetLang">
-              <option value="tr">Türkçe (tr)</option>
-              <option value="en">İngilizce (en)</option>
-            </select>
-          </label>
-          <label>
-            <span>Çeviri Profili</span>
-            <select [(ngModel)]="profile">
-              <option value="StudioQuality">StudioQuality (Yüksek Kalite)</option>
-              <option value="LiveSpeed">LiveSpeed (Hız Öncelikli)</option>
-            </select>
-          </label>
-        </div>
+        <section class="wb-pane">
+          <!-- QUICK SOURCE LANGUAGE CHIPS + DROP ZONE -->
+          <div class="lang-quick-row">
+            <span class="wb-sub"><strong>KAYNAK DİL:</strong></span>
+            @for (opt of langOptions; track opt.code) {
+              <button
+                type="button"
+                class="wb-btn-tab"
+                [class.active]="sourceLang === opt.code"
+                (click)="sourceLang = opt.code"
+                [attr.data-tip]="opt.tip"
+              >
+                {{ opt.label }}
+              </button>
+            }
 
-        <div
-          class="drop-zone"
-          [class.dragging]="isDragging()"
-          (dragover)="onDragOver($event)"
-          (dragleave)="isDragging.set(false)"
-          (drop)="onDrop($event)"
-        >
-          <input
-            #fileInput
-            type="file"
-            multiple
-            accept=".png,.jpg,.jpeg,.webp"
-            hidden
-            (change)="onFileSelected($event)"
-          />
-          <p class="drop-title">PNG, JPG veya WEBP webtoon sayfalarını buraya sürükleyip bırakın</p>
-          <button type="button" class="btn-secondary" (click)="fileInput.click()">
-            Dosya Seç ({{ selectedFiles().length }} seçili)
-          </button>
+            <button
+              type="button"
+              class="wb-btn-secondary"
+              style="margin-left: auto"
+              (click)="showAdvanced.set(!showAdvanced())"
+              data-tip="Seri Adı, Bölüm No ve Kalite Profilini Göster/Gizle"
+            >
+              <i [class]="showAdvanced() ? 'ri-arrow-up-s-line' : 'ri-settings-4-line'"></i>
+              Bölüm Bilgisi &amp; Kalite ({{ profile }})
+            </button>
+          </div>
 
-          @if (selectedFiles().length > 0) {
-            <ul class="file-list">
-              @for (file of selectedFiles(); track file.name + $index) {
-                <li>{{ $index + 1 }}. {{ file.name }} ({{ formatKb(file.size) }})</li>
-              }
-            </ul>
+          @if (showAdvanced()) {
+            <div class="adv-grid">
+              <label class="wb-field">
+                <span>Seri Adı</span>
+                <input type="text" [(ngModel)]="seriesTitle" placeholder="The Return of the Crazy Demon" />
+              </label>
+              <label class="wb-field">
+                <span>Bölüm No</span>
+                <input type="number" [(ngModel)]="chapterNumber" min="0" step="0.5" />
+              </label>
+              <label class="wb-field">
+                <span>Hedef Dil</span>
+                <select [(ngModel)]="targetLang">
+                  <option value="tr">Türkçe (tr)</option>
+                  <option value="en">İngilizce (en)</option>
+                </select>
+              </label>
+              <label class="wb-field">
+                <span>Çeviri Profili</span>
+                <select [(ngModel)]="profile">
+                  <option value="StudioQuality">StudioQuality (Yüksek Kalite)</option>
+                  <option value="LiveSpeed">LiveSpeed (Hız Öncelikli)</option>
+                </select>
+              </label>
+            </div>
           }
-        </div>
 
-        <div class="actions-row">
-          <button
-            type="button"
-            class="btn-primary"
-            [disabled]="isTranslating() || selectedFiles().length === 0"
-            (click)="startTranslation()"
+          <div
+            class="drop-box"
+            [class.dragging]="isDragging()"
+            (dragover)="onDragOver($event)"
+            (dragleave)="isDragging.set(false)"
+            (drop)="onDrop($event)"
           >
-            {{ isTranslating() ? 'Çevriliyor...' : 'Türkçeye Çevir ve Render Et' }}
-          </button>
+            <input
+              #fileInput
+              type="file"
+              multiple
+              accept=".png,.jpg,.jpeg,.webp"
+              hidden
+              (change)="onFileSelected($event)"
+            />
+            <i class="ri-image-add-line drop-icon"></i>
+            <p class="drop-title">PNG, JPG veya WEBP webtoon sayfalarını buraya bırak veya seç</p>
+            <button type="button" class="wb-btn-secondary" (click)="fileInput.click()">
+              <i class="ri-folder-open-line"></i> Dosya Seç ({{ selectedFiles().length }} seçili)
+            </button>
 
-          @if (errorMessage(); as err) {
-            <span class="error-banner">{{ err }}</span>
+            @if (selectedFiles().length > 0) {
+              <div class="file-chips">
+                @for (file of selectedFiles(); track file.name + $index) {
+                  <span class="wb-tag">{{ $index + 1 }}. {{ file.name }} ({{ formatKb(file.size) }})</span>
+                }
+              </div>
+            }
+          </div>
+
+          <div class="cta-row">
+            <button
+              type="button"
+              class="wb-btn-primary"
+              [disabled]="isTranslating() || selectedFiles().length === 0"
+              (click)="startTranslation()"
+            >
+              <i class="ri-play-fill"></i>
+              {{ isTranslating() ? 'Çevriliyor...' : 'Türkçeye Çevir ve Render Et' }}
+            </button>
+
+            @if (errorMessage(); as err) {
+              <div class="wb-banner error">{{ err }}</div>
+            }
+          </div>
+
+          @if (isTranslating() || signalr.latestProgress()) {
+            <div class="progress-panel">
+              <div class="progress-meta">
+                <strong>{{ signalr.latestProgress()?.stage ?? 'Hazırlanıyor' }}</strong>
+                <span>%{{ signalr.latestProgress()?.percent ?? 5 }}</span>
+              </div>
+              <div class="progress-track">
+                <div class="progress-fill" [style.width.%]="signalr.latestProgress()?.percent ?? 5"></div>
+              </div>
+              <small>{{ signalr.latestProgress()?.message ?? 'Pipeline aşamaları başlatılıyor...' }}</small>
+            </div>
           }
+        </section>
+      } @else {
+        <!-- RESULT STATE: COLLAPSES UPLOAD FORM & DEDICATES VIEW TO READER -->
+        <div class="wb-pane-header">
+          <div class="result-bar-left">
+            <button
+              type="button"
+              class="wb-btn-secondary"
+              (click)="backToUpload()"
+              data-tip="Form Bilgilerini Koruyarak Yükleme Ekranına Dön"
+            >
+              <i class="ri-arrow-left-line"></i> Yeni Dosya Çevir
+            </button>
+            <span class="wb-tag live">{{ result()!.status }}</span>
+            <span class="wb-tag">{{ result()!.cacheHit ? 'SHA-256 Önbellek' : 'Taze AI Çeviri' }}</span>
+            <span class="wb-tag">{{ result()!.modelUsed ?? 'AI' }} • {{ result()!.pages.length }} sayfa</span>
+          </div>
+          <a
+            [routerLink]="['/diagnostics']"
+            [queryParams]="{ traceId: result()!.traceId }"
+            class="wb-btn-secondary"
+            data-tip="Bu Çevirinin DB Trace Kaydını İncele"
+          >
+            <i class="ri-terminal-box-line"></i> DB Trace ({{ result()!.traceId.slice(0, 8) }})
+          </a>
         </div>
 
-        @if (isTranslating() || signalr.latestProgress()) {
-          <div class="progress-box">
-            <div class="progress-meta">
-              <strong>{{ signalr.latestProgress()?.stage ?? 'Hazırlanıyor' }}</strong>
-              <span>%{{ signalr.latestProgress()?.percent ?? 5 }}</span>
-            </div>
-            <div class="progress-track">
-              <div
-                class="progress-fill"
-                [style.width.%]="signalr.latestProgress()?.percent ?? 5"
-              ></div>
-            </div>
-            <small>{{ signalr.latestProgress()?.message ?? 'Pipeline aşamaları başlatılıyor...' }}</small>
-          </div>
-        }
-      </section>
-
-      @if (result(); as res) {
-        <section class="panel result-summary">
-          <div class="summary-badges">
-            <span class="badge ok">Durum: {{ res.status }}</span>
-            <span class="badge" [class.cache]="res.cacheHit">
-              {{ res.cacheHit ? 'SHA-256 Önbellek Vuruşu' : 'Taze AI Çevirisi' }}
-            </span>
-            <span class="badge">Model: {{ res.modelUsed ?? 'Bilinmiyor' }}</span>
-            <span class="badge">Sayfa: {{ res.pages.length }}</span>
-          </div>
-          <a [routerLink]="['/diagnostics']" [queryParams]="{ traceId: res.traceId }" class="trace-link">
-            DB Trace İncele ({{ res.traceId.slice(0, 8) }}…) →
-          </a>
-        </section>
-
-        <app-webtoon-viewer [pages]="res.pages" />
+        <app-webtoon-viewer [pages]="result()!.pages" />
       }
     </div>
   `,
   styles: [
     `
-      .studio-page {
-        display: flex;
-        flex-direction: column;
-        gap: 1.25rem;
-      }
-      .panel {
-        padding: 1.25rem;
-        border-radius: 14px;
-        background: rgba(15, 23, 42, 0.82);
-        border: 1px solid rgba(148, 163, 184, 0.2);
-      }
-      .card-header {
-        display: flex;
-        flex-wrap: wrap;
-        justify-content: space-between;
-        align-items: flex-start;
-        gap: 0.75rem;
-        margin-bottom: 1rem;
-      }
-      .card-header h2 {
-        margin: 0 0 0.25rem;
-        font-size: 1.25rem;
-      }
-      .subtitle {
-        margin: 0;
-        color: #94a3b8;
-        font-size: 0.9rem;
-      }
-      .signalr-pill {
-        padding: 0.3rem 0.7rem;
-        border-radius: 999px;
-        font-size: 0.8rem;
-        background: rgba(239, 68, 68, 0.16);
-        border: 1px solid rgba(239, 68, 68, 0.35);
-        color: #fca5a5;
-      }
-      .signalr-pill.ok {
-        background: rgba(16, 185, 129, 0.16);
-        border-color: rgba(16, 185, 129, 0.4);
-        color: #6ee7b7;
-      }
-      .form-grid {
-        display: grid;
-        grid-template-columns: repeat(auto-fit, minmax(180px, 1fr));
-        gap: 0.85rem;
-        margin-bottom: 1rem;
-      }
-      .form-grid label {
-        display: flex;
-        flex-direction: column;
-        gap: 0.35rem;
-        font-size: 0.85rem;
-        color: #cbd5e1;
-      }
-      .form-grid input,
-      .form-grid select {
-        padding: 0.55rem 0.7rem;
-        border-radius: 8px;
-        border: 1px solid rgba(148, 163, 184, 0.25);
-        background: #020617;
-        color: #f8fafc;
-      }
-      .drop-zone {
-        border: 2px dashed rgba(96, 165, 250, 0.4);
-        border-radius: 12px;
-        padding: 1.25rem;
-        text-align: center;
-        background: rgba(2, 6, 23, 0.55);
-        margin-bottom: 1rem;
-      }
-      .drop-zone.dragging {
-        border-color: #38bdf8;
-        background: rgba(56, 189, 248, 0.1);
-      }
-      .drop-title {
-        margin: 0 0 0.75rem;
-        color: #cbd5e1;
-      }
-      .file-list {
-        list-style: none;
-        padding: 0;
-        margin: 0.75rem auto 0;
-        max-width: 520px;
-        text-align: left;
-        font-size: 0.85rem;
-        color: #94a3b8;
-      }
-      .actions-row {
-        display: flex;
-        flex-wrap: wrap;
-        align-items: center;
-        gap: 1rem;
-      }
-      .btn-primary {
-        padding: 0.65rem 1.25rem;
-        border-radius: 9px;
-        border: none;
-        background: #2563eb;
-        color: #ffffff;
-        font-weight: 600;
-        cursor: pointer;
-      }
-      .btn-primary:disabled {
-        opacity: 0.55;
-        cursor: not-allowed;
-      }
-      .btn-secondary {
-        padding: 0.5rem 1rem;
-        border-radius: 8px;
-        border: 1px solid rgba(148, 163, 184, 0.35);
-        background: #1e293b;
-        color: #f8fafc;
-        cursor: pointer;
-      }
-      .error-banner {
-        color: #fca5a5;
-        font-size: 0.9rem;
-      }
-      .progress-box {
-        margin-top: 1rem;
-        padding: 0.85rem;
-        border-radius: 10px;
-        background: #020617;
-        border: 1px solid rgba(56, 189, 248, 0.25);
-      }
-      .progress-meta {
-        display: flex;
-        justify-content: space-between;
-        font-size: 0.88rem;
-        margin-bottom: 0.4rem;
-      }
-      .progress-track {
-        height: 8px;
-        border-radius: 999px;
-        background: #1e293b;
-        overflow: hidden;
-        margin-bottom: 0.4rem;
-      }
-      .progress-fill {
-        height: 100%;
-        background: linear-gradient(90deg, #2563eb, #38bdf8);
-        transition: width 220ms ease;
-      }
-      .result-summary {
-        display: flex;
-        flex-wrap: wrap;
-        justify-content: space-between;
-        align-items: center;
-        gap: 0.75rem;
-      }
-      .summary-badges {
-        display: flex;
-        flex-wrap: wrap;
-        gap: 0.5rem;
-      }
-      .badge {
-        padding: 0.3rem 0.65rem;
-        border-radius: 8px;
-        background: #1e293b;
-        font-size: 0.82rem;
-      }
-      .badge.ok {
-        background: rgba(16, 185, 129, 0.2);
-        color: #6ee7b7;
-      }
-      .badge.cache {
-        background: rgba(56, 189, 248, 0.2);
-        color: #7dd3fc;
-      }
-      .trace-link {
-        color: #60a5fa;
-        text-decoration: none;
-        font-weight: 500;
-      }
+      .lang-quick-row { display: flex; flex-wrap: wrap; align-items: center; gap: 0.45rem; margin-bottom: 0.9rem; }
+      .adv-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(175px, 1fr)); gap: 0.75rem; padding: 0.85rem; margin-bottom: 0.9rem; background: var(--wb-bg-60); border: 2px solid var(--wb-border); }
+      .drop-box { border: 2px dashed var(--wb-border); background: #ffffff; padding: 1.4rem 1rem; text-align: center; margin-bottom: 1rem; }
+      .drop-box.dragging { background: #fef3c7; border-color: var(--wb-accent-10); }
+      .drop-icon { font-size: 2rem; display: block; margin-bottom: 0.35rem; }
+      .drop-title { margin: 0 0 0.7rem; font-size: 0.9rem; font-weight: 700; }
+      .file-chips { display: flex; flex-wrap: wrap; justify-content: center; gap: 0.4rem; margin-top: 0.85rem; }
+      .cta-row { display: flex; flex-wrap: wrap; align-items: center; gap: 0.85rem; }
+      .progress-panel { margin-top: 1rem; padding: 0.8rem; border: 2px solid var(--wb-border); background: var(--wb-subbar-30); }
+      .progress-meta { display: flex; justify-content: space-between; font-family: var(--wb-font-mono); font-size: 0.82rem; margin-bottom: 0.35rem; }
+      .progress-track { height: 12px; border: 2px solid var(--wb-border); background: #ffffff; margin-bottom: 0.35rem; }
+      .progress-fill { height: 100%; background: var(--wb-accent-10); transition: width 180ms linear; }
+      .result-bar-left { display: flex; flex-wrap: wrap; align-items: center; gap: 0.5rem; }
     `,
   ],
 })
@@ -333,11 +216,23 @@ export class TranslateStudioComponent {
   targetLang = 'tr';
   profile: TranslationQualityProfile = 'StudioQuality';
 
+  readonly langOptions = [
+    { code: 'ko', label: 'Korece (KO)', tip: 'Manhwa / Kore Webtoon' },
+    { code: 'ja', label: 'Japonca (JA)', tip: 'Manga / Dikey Metin' },
+    { code: 'en', label: 'İngilizce (EN)', tip: 'İngilizce Scanlation' },
+    { code: 'auto', label: 'Otomatik', tip: 'Dili OCR ile belirle' },
+  ];
+
+  readonly showAdvanced = signal(typeof window === 'undefined' ? true : window.innerWidth >= 768);
   readonly selectedFiles = signal<File[]>([]);
   readonly isDragging = signal(false);
   readonly isTranslating = signal(false);
   readonly errorMessage = signal<string | null>(null);
   readonly result = signal<TranslatePagesResponseDto | null>(null);
+
+  backToUpload(): void {
+    this.result.set(null);
+  }
 
   onDragOver(event: DragEvent): void {
     event.preventDefault();
@@ -369,9 +264,7 @@ export class TranslateStudioComponent {
 
   async startTranslation(): Promise<void> {
     const files = this.selectedFiles();
-    if (files.length === 0 || this.isTranslating()) {
-      return;
-    }
+    if (files.length === 0 || this.isTranslating()) return;
 
     this.isTranslating.set(true);
     this.errorMessage.set(null);

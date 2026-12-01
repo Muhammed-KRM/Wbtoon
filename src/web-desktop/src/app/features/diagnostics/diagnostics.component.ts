@@ -16,43 +16,33 @@ import { DiagnosticLogService } from '../../core/services/diagnostic-log.service
   standalone: true,
   imports: [CommonModule, DatePipe],
   template: `
-    <div class="diag-page">
-      <section class="panel">
-        <div class="header-row">
-          <div>
-            <h2>DB Tanılama, Fonksiyon Trace & Maliyet Konsolu</h2>
-            <p class="subtitle">
-              .NET 10 ve Python AI Worker adımlarını, VRAM kullanımını, dış LLM çağrılarını ve sistem hatalarını PostgreSQL LogDbContext üzerinden inceleyin.
-            </p>
-          </div>
-          <div class="tabs">
-            <button
-              type="button"
-              class="btn-tab"
-              [class.active]="activeTab() === 'traces'"
-              (click)="activeTab.set('traces')"
-            >
-              İzlemeler ({{ traces().length }})
-            </button>
-            <button
-              type="button"
-              class="btn-tab"
-              [class.active]="activeTab() === 'exceptions'"
-              (click)="activeTab.set('exceptions')"
-            >
-              Sistem Hataları ({{ exceptions().length }})
-            </button>
-            <button type="button" class="btn-secondary" (click)="refresh()">Yenile</button>
-          </div>
+    <div class="wb-dock-stack">
+      <div class="wb-pane-header">
+        <div>
+          <h2><i class="ri-terminal-box-line"></i> DB TANILAMA, FONKSİYON TRACE &amp; MALİYET KONSOLU</h2>
+          <p class="wb-sub">Masaüstü İstasyon: .NET 10 + Python adımları, VRAM ve sistem hataları.</p>
         </div>
+        <div class="tab-group">
+          <button type="button" class="wb-btn-tab" [class.active]="activeTab() === 'traces'" (click)="activeTab.set('traces')">
+            <i class="ri-route-line"></i> İzlemeler ({{ traces().length }})
+          </button>
+          <button type="button" class="wb-btn-tab" [class.active]="activeTab() === 'exceptions'" (click)="activeTab.set('exceptions')">
+            <i class="ri-bug-line"></i> Hatalar ({{ exceptions().length }})
+          </button>
+          <button type="button" class="wb-icon-sq" (click)="refresh()" data-tip="Trace Kayıtlarını Yenile">
+            <i class="ri-refresh-line"></i>
+          </button>
+        </div>
+      </div>
 
+      <section class="wb-pane">
         @if (errorMessage(); as err) {
-          <p class="error-text">{{ err }}</p>
+          <div class="wb-banner error">{{ err }}</div>
         }
 
         @if (activeTab() === 'traces') {
-          <div class="table-wrap">
-            <table>
+          <div class="wb-table-wrap">
+            <table class="wb-table">
               <thead>
                 <tr>
                   <th>İşlem</th>
@@ -64,15 +54,9 @@ import { DiagnosticLogService } from '../../core/services/diagnostic-log.service
               </thead>
               <tbody>
                 @for (t of traces(); track t.traceId) {
-                  <tr
-                    class="clickable"
-                    [class.selected]="selectedTraceId() === t.traceId"
-                    (click)="selectTrace(t.traceId)"
-                  >
-                    <td>{{ t.operationName }}</td>
-                    <td>
-                      <span class="pill" [class.ok]="t.finalStatus === 'Success'">{{ t.finalStatus }}</span>
-                    </td>
+                  <tr class="clickable" [class.selected-row]="selectedTraceId() === t.traceId" (click)="selectTrace(t.traceId)">
+                    <td><strong>{{ t.operationName }}</strong></td>
+                    <td><span class="wb-tag" [class.live]="t.finalStatus === 'Success'">{{ t.finalStatus }}</span></td>
                     <td>{{ t.clientPlatform }}</td>
                     <td>{{ t.totalDurationMs }} ms</td>
                     <td>{{ t.startedAt | date: 'short' }}</td>
@@ -82,31 +66,32 @@ import { DiagnosticLogService } from '../../core/services/diagnostic-log.service
             </table>
           </div>
         } @else {
-          <div class="exceptions-list">
-            @for (ex of exceptions(); track ex.id) {
-              <details class="ex-card">
-                <summary>
-                  <strong>{{ ex.serviceName }}.{{ ex.className }}.{{ ex.methodName }}</strong>
-                  <span>{{ ex.exceptionType }} — {{ ex.message }}</span>
-                  <small>{{ ex.createdAt | date: 'short' }}</small>
-                </summary>
-                <pre>{{ ex.stackTrace }}</pre>
-                <small>Değişkenler: {{ ex.variablesAtCrashJson }}</small>
-              </details>
-            } @empty {
-              <p class="muted">Kayıtlı sistem hatası bulunmuyor.</p>
-            }
-          </div>
+          @for (ex of exceptions(); track ex.id) {
+            <details class="ex-box">
+              <summary>
+                <strong>{{ ex.serviceName }}.{{ ex.className }}.{{ ex.methodName }}</strong>
+                <span>{{ ex.exceptionType }} — {{ ex.message }}</span>
+                <small>{{ ex.createdAt | date: 'short' }}</small>
+              </summary>
+              <pre class="mini-pre">{{ ex.stackTrace }}</pre>
+              <small>Değişkenler: {{ ex.variablesAtCrashJson }}</small>
+            </details>
+          } @empty {
+            <p class="wb-sub">Kayıtlı sistem hatası bulunmuyor.</p>
+          }
         }
       </section>
 
       @if (selectedTraceId(); as traceId) {
-        <section class="panel">
-          <h3>Trace Detayı: {{ traceId }}</h3>
+        <div class="wb-pane-header">
+          <h3><i class="ri-git-branch-line"></i> TRACE DETAYI: {{ traceId }}</h3>
+          <button type="button" class="wb-btn-secondary" (click)="selectedTraceId.set(null)">✕ Detayı Kapat</button>
+        </div>
 
+        <section class="wb-pane">
           <h4>Fonksiyon Adımları (.NET + Python — {{ steps().length }})</h4>
-          <div class="table-wrap">
-            <table>
+          <div class="wb-table-wrap">
+            <table class="wb-table">
               <thead>
                 <tr>
                   <th>#</th>
@@ -124,7 +109,7 @@ import { DiagnosticLogService } from '../../core/services/diagnostic-log.service
                     <td>{{ s.serviceName }} / {{ s.className }}.{{ s.methodName }}</td>
                     <td>{{ s.durationMs }} ms</td>
                     <td>{{ s.vramUsedMb }} MB</td>
-                    <td>{{ s.status }}</td>
+                    <td><span class="wb-tag live">{{ s.status }}</span></td>
                     <td>
                       <details>
                         <summary>JSON Gör</summary>
@@ -145,22 +130,21 @@ Ret: {{ s.returnSummaryJson }}</pre>
               @for (tm of telemetry(); track tm.id) {
                 <div class="metric-row">
                   <span>P{{ tm.pageIndex }} • {{ tm.stageName }} ({{ tm.modelUsed }})</span>
-                  <span>{{ tm.latencyMs }} ms • {{ tm.cacheHit ? 'CACHE' : tm.bubbleCount + ' balon' }}</span>
+                  <strong>{{ tm.latencyMs }} ms • {{ tm.cacheHit ? 'CACHE' : tm.bubbleCount + ' balon' }}</strong>
                 </div>
               } @empty {
-                <p class="muted">Aşama telemetri kaydı yok.</p>
+                <p class="wb-sub">Aşama telemetri kaydı yok.</p>
               }
             </div>
-
             <div>
               <h4>Dış API / LLM Çağrıları ({{ apiCalls().length }})</h4>
               @for (call of apiCalls(); track call.id) {
                 <div class="metric-row">
                   <span>{{ call.providerName }} • {{ call.modelId }}</span>
-                  <span>HTTP {{ call.httpStatusCode }} • {{ call.latencyMs }} ms</span>
+                  <strong>HTTP {{ call.httpStatusCode }} • {{ call.latencyMs }} ms</strong>
                 </div>
               } @empty {
-                <p class="muted">Dış API çağrı kaydı yok.</p>
+                <p class="wb-sub">Dış API çağrı kaydı yok.</p>
               }
             </div>
           </div>
@@ -170,135 +154,15 @@ Ret: {{ s.returnSummaryJson }}</pre>
   `,
   styles: [
     `
-      .diag-page {
-        display: flex;
-        flex-direction: column;
-        gap: 1.25rem;
-      }
-      .panel {
-        padding: 1.25rem;
-        border-radius: 14px;
-        background: rgba(15, 23, 42, 0.82);
-        border: 1px solid rgba(148, 163, 184, 0.2);
-      }
-      .header-row {
-        display: flex;
-        flex-wrap: wrap;
-        justify-content: space-between;
-        align-items: flex-start;
-        gap: 0.75rem;
-        margin-bottom: 1rem;
-      }
-      h2,
-      h3,
-      h4 {
-        margin: 0 0 0.45rem;
-      }
-      h4 {
-        margin-top: 1rem;
-        color: #cbd5e1;
-      }
-      .subtitle,
-      .muted {
-        margin: 0;
-        color: #94a3b8;
-        font-size: 0.88rem;
-      }
-      .tabs {
-        display: flex;
-        flex-wrap: wrap;
-        gap: 0.5rem;
-      }
-      .btn-tab,
-      .btn-secondary {
-        padding: 0.45rem 0.85rem;
-        border-radius: 8px;
-        border: 1px solid rgba(148, 163, 184, 0.3);
-        background: #1e293b;
-        color: #cbd5e1;
-        cursor: pointer;
-      }
-      .btn-tab.active {
-        background: #2563eb;
-        border-color: #3b82f6;
-        color: #ffffff;
-      }
-      .table-wrap {
-        overflow-x: auto;
-      }
-      table {
-        width: 100%;
-        border-collapse: collapse;
-        font-size: 0.85rem;
-      }
-      th,
-      td {
-        text-align: left;
-        padding: 0.55rem 0.6rem;
-        border-bottom: 1px solid rgba(148, 163, 184, 0.14);
-      }
-      th {
-        color: #94a3b8;
-        font-weight: 600;
-      }
-      tr.clickable {
-        cursor: pointer;
-      }
-      tr.clickable:hover,
-      tr.selected {
-        background: rgba(37, 99, 235, 0.16);
-      }
-      .pill {
-        padding: 0.18rem 0.5rem;
-        border-radius: 6px;
-        background: rgba(245, 158, 11, 0.2);
-        color: #fcd34d;
-        font-size: 0.78rem;
-      }
-      .pill.ok {
-        background: rgba(16, 185, 129, 0.2);
-        color: #6ee7b7;
-      }
-      .mini-pre,
-      .ex-card pre {
-        margin: 0.4rem 0 0;
-        padding: 0.55rem;
-        border-radius: 8px;
-        background: #020617;
-        font-size: 0.75rem;
-        white-space: pre-wrap;
-        word-break: break-word;
-      }
-      .split-tables {
-        display: grid;
-        grid-template-columns: repeat(auto-fit, minmax(300px, 1fr));
-        gap: 1rem;
-      }
-      .metric-row {
-        display: flex;
-        justify-content: space-between;
-        padding: 0.45rem 0.6rem;
-        border-radius: 8px;
-        background: #020617;
-        margin-bottom: 0.4rem;
-        font-size: 0.82rem;
-      }
-      .ex-card {
-        padding: 0.75rem;
-        border-radius: 10px;
-        background: #020617;
-        border: 1px solid rgba(239, 68, 68, 0.3);
-        margin-bottom: 0.65rem;
-      }
-      .ex-card summary {
-        display: flex;
-        flex-wrap: wrap;
-        gap: 0.65rem;
-        cursor: pointer;
-      }
-      .error-text {
-        color: #fca5a5;
-      }
+      .tab-group { display: flex; flex-wrap: wrap; gap: 0.45rem; align-items: center; }
+      tr.clickable { cursor: pointer; }
+      tr.clickable:hover, tr.selected-row { background: var(--wb-subbar-30); }
+      h4 { margin: 0.85rem 0 0.45rem; font-family: var(--wb-font-mono); font-size: 0.82rem; }
+      .mini-pre { margin: 0.4rem 0 0; padding: 0.5rem; border: 1px solid var(--wb-border); background: var(--wb-bg-60); font-size: 0.74rem; white-space: pre-wrap; word-break: break-word; }
+      .split-tables { display: grid; grid-template-columns: repeat(auto-fit, minmax(290px, 1fr)); gap: 1rem; margin-top: 0.75rem; }
+      .metric-row { display: flex; justify-content: space-between; padding: 0.45rem 0.6rem; border: 1px solid var(--wb-border); background: #ffffff; margin-bottom: 0.35rem; font-size: 0.82rem; }
+      .ex-box { padding: 0.75rem; border: 2px solid var(--wb-danger-bg); background: #ffffff; margin-bottom: 0.6rem; }
+      .ex-box summary { display: flex; flex-wrap: wrap; gap: 0.6rem; cursor: pointer; }
     `,
   ],
 })
@@ -318,9 +182,7 @@ export class DiagnosticsComponent implements OnInit {
   ngOnInit(): void {
     void this.refresh();
     const traceParam = this.route.snapshot.queryParamMap.get('traceId');
-    if (traceParam) {
-      void this.selectTrace(traceParam);
-    }
+    if (traceParam) void this.selectTrace(traceParam);
   }
 
   async refresh(): Promise<void> {

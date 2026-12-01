@@ -9,14 +9,18 @@
 ## 1. Aktif Devir Kimliği
 | Alan | Değer |
 | :--- | :--- |
-| **Devir Numarası** | **`#006`** (Faz 5 Tamamlandı — Evrensel `universal-capture` TypeScript Çekirdeği, Mobil Uygulama İçi Tarayıcı & Masaüstü Angular/Tauri Tarayıcı ve Sıralı İndirici) |
-| **Son Güncelleme (ISO-8601)** | `2026-12-01T16:22:00+03:00` |
+| **Devir Numarası** | **`#007`** (Faz 5.5 Tamamlandı — 60-30-10 Retro-Webtoon Köşeli Tasarım Dili, RemixIcon İkon Rayı & Görev-Odaklı UX Revizyonu) |
+| **Son Güncelleme (ISO-8601)** | `2026-12-01T16:56:00+03:00` |
 | **Ortam / Donanım** | `Windows`, `NVIDIA GeForce GTX 1650 (4096 MiB)`, `15.9 GB RAM`, `.NET 10.0.403`, `Python 3.12.16 (.venv)`, `ONNX Runtime 1.24.4 CUDA`, `Angular 22.3 / Node v26.13.0`, `Flutter 3.50.1 / Dart 3.14.0`, `Rust/Cargo 1.100.1`, `adb 37.0.3`, `Docker 29.8.1` |
-| **Aktif Test / Kalite Kapısı** | `.NET UnitTests: 28/28 PASS` \| `.NET IntegrationTests: 5/5 PASS` \| `Python ruff: 0 Error` \| `Python pytest: 30/30 PASS` \| `TS universal-capture Vitest: 4/4 PASS` \| `Angular Vitest: 8/8 PASS` \| `Flutter test: 6/6 PASS` \| `Rust cargo test: 4/4 PASS` \| **Toplam: 85/85 Test PASS** |
+| **Aktif Test / Kalite Kapısı** | `.NET UnitTests: 28/28 PASS` \| `.NET IntegrationTests: 5/5 PASS` \| `Python ruff: 0 Error` \| `Python pytest: 30/30 PASS` \| `TS universal-capture Vitest: 4/4 PASS` \| `Angular Vitest: 9/9 PASS` \| `Flutter test: 6/6 PASS` \| `Rust cargo test: 4/4 PASS` \| **Toplam: 86/86 Test PASS** |
 | **Aktif Branch / Uzak Repo** | `main` (`https://github.com/Muhammed-KRM/Wbtoon.git`) |
 
-## 2. Tamamlanan İşler Geçmişi (`Devir #006 .. #001`)
-- ✅ **Devir #006 (Faz 5 — Evrensel Gömülü Tarayıcı, DOM Y-Ekseni Sıralama & Tek/Çoklu Bölüm Kuyruğu):**
+## 2. Tamamlanan İşler Geçmişi (`Devir #007 .. #001`)
+- ✅ **Devir #007 (Faz 5.5 — 60-30-10 Retro-Webtoon Keskin Tasarım & Görev-Odaklı UX Revizyonu):**
+  - **60-30-10 Renk & Sıfır-Adacık (`0px`) Sistemi:** `src/web-desktop/src/styles.css` ile %60 manga kağıdı kremi (`#EFECE4`/`#F7F4EC`), %30 kömür siyahı chrome (`#181816`) & taş grisi araç şeritleri (`#E2DDD2`) + `2px solid #141413` kenetli panel sınırları ve %10 Webtoon mühür kırmızısı (`#D9381E`) + yeşil (`#008A42`) standardı kuruldu; yüzen yuvarlak adacıklar kaldırıldı.
+  - **RemixIcon Kare İkon Çubuğu & `0ms` Tooltip:** `remixicon@^4.9.1` ile sol masaüstü kare ikon rayı / mobil başparmak alt şeridi, fare üzerine gelince gecikmesiz `[data-tip]` etiketi ve alt durum çubuğu (`KOMUT: ...`) eklendi.
+  - **Görev-Odaklı UX & Geri Navigasyon:** `NavigationFlowService` (`[ ← GERİ ]` + breadcrumb), `/home` ilk giriş görev merkezi (`HomeHubComponent`), `/studio` Progressive Disclosure + sonuç sonrası okuyucuya geçiş, `/reader` içinde seri içi Önceki/Sonraki bölüm navigasyonu, ve `src/mobile` Flutter uygulamasının aynı `60-30-10` + `BorderRadius.zero` temasına senkronizasyonu tamamlandı.
+- ✅ **Devir #006 (Faz 5 — Evrensel Gömülü Tarayıcı, DOM Y-Ekseni Sıralama & Tek/Çoklu Bölüm Kuyruğu):** (`38978ce`).
   - **Faz 5.1 (`src/packages/universal-capture/`):** 8 modüllü paylaşılan TypeScript çekirdeği (`safety-guard.ts`, `image-filter.ts`, `dom-ranker.ts`, `network-hook.ts`, `scroll-stitcher.ts`, `chapter-link-detector.ts`, `element-picker.ts`, `index.ts`), `esbuild` ile `12.8kb` tek IIFE paketi (`dist/universal-capture.iife.js`) ve `4/4 Vitest` testi (`tests/dom-ranker.spec.ts`, `tests/chapter-detector.spec.ts` — ters sıradaki CDN lazy-load görsellerin doğru Y sırasına dizilmesi + CAPTCHA/Turnstile algılandığında anında durma).
   - **Faz 5.2 (`src/mobile/` Uygulama İçi Tarayıcı):** Android `WebViewImageInterceptor.kt` (`shouldInterceptRequest` + `WbtoonAndroid` JS köprüsü + `universal-capture.iife.js`), iOS `WKWebViewBridge.swift` (`WKUserScript`), Flutter `MobileBrowserScreen` (`Google` varsayılan açılış, tek/çoklu bölüm kuyruğu, öğe seçici, CAPTCHA/Paywall durdurma uyarısı) ve `MainActivity.kt` + 5 sekmeli navigasyon (`widget_test` PASS).
   - **Faz 5.3 (`src/web-desktop/` + `src-tauri/` Masaüstü Tarayıcı & Güvenli Yerel FS):** Angular `BrowserWorkspaceComponent` (`/browser` rotası, Google açılış, `GlossaryQueueService` toplu indirme kuyruğu bağlantısı) + Rust `wbtoon_desktop` (`Cargo.toml`, `tauri.conf.json`, `webview_interceptor.rs` payload sıraya alma & safety-guard durdurma, `local_fs.rs` path-traversal engelli SHA-256 dosya yazıcı — `cargo test: 4/4 PASS`).

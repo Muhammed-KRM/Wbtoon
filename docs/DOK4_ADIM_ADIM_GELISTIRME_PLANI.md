@@ -393,6 +393,7 @@ src\web-desktop\
 │   │       ├── glossary-queue.service.ts                # Seri sozlugu, 3-yonlu depolama, heartbeat isleri ve indirme kuyrugu istemcisi
 │   │       └── diagnostic-log.service.ts                # Trace/Telemetry/Exception sorgulari ve istemci olay raporu
 │   └── features\
+│       ├── home\home-hub.component.ts                   # [Faz 5.5] Ilk giris "Ne Yapmak Istiyorsun?" 3'lu gorev merkezi & son bolumler
 │       ├── library\library.component.ts                 # Kayitli seri/bolum listesi ve arama
 │       ├── browser-workspace\browser-workspace.component.ts # [Faz 5.3] Masaustu gomulu tarayici, CSS picker & sirali indirme kuyrugu
 │       ├── glossary\glossary.component.ts               # Seri kelime havuzu CRUD, kilitli guard terimleri, JSON ic/dis aktarim & 3-yonlu depolama
@@ -958,6 +959,11 @@ flowchart LR
 - **Alt Faz 5.3 — Bağımsız Masaüstü Uygulaması (`Tauri 2.13` + `Angular 22.3`)** *(Model: `Gemini 4 Carbon / Argon`, Subagent Branch `feat/desktop-tauri`)*
   - `webview_interceptor.rs` (gömülü `WebView2`), `local_fs.rs` (PC klasör yazıcı), masaüstü tarayıcı & indirme paneli.
 - **Faz 5 Birleştirme & Çıkış Kapısı:** *(Model: `Gemini 4 Carbon / Argon`)* `Vitest` + Mobil WebView + Masaüstü Tauri testleri (karışık CDN sıralı test sayfasında %100 doğru sıra doğrulaması) → Devir `#006` + `git commit` + `git push`.
+
+- **Alt Faz 5.5 — 60-30-10 Retro-Webtoon Köşeli Tasarım Dili, İkon Menü Sistemi ve Görev-Odaklı (Task-Centered) UX Revizyonu** *(Model: `Gemini 4 Argon / Carbon`)*
+  1. **60-30-10 Webtoon Baskı/Mürekkep Renk Sistemi & Sıfır Adacık (`border-radius: 0px`):** `%60` Manga Kağıdı Kremi (`#EFECE4` / `#F7F4EC`) zemin ve `#141413` çini mürekkebi metin; `%30` Kömür Siyahı Chrome (`#181816`) & Taş Grisi Araç Çubukları (`#E2DDD2`) ile `2px solid #141413` keskin panel sınırları; `%10` Webtoon Mühür Kırmızısı (`#D9381E`) + Canlı Durum Yeşili (`#008A42`). Yüzen adacıklar yerine kenetli (docked) kare bölmeler.
+  2. **RemixIcon Kare İkon Çubuğu & Anında İpucu Kutuları (`0ms Tooltip`):** Masaüstünde sol kenetli `56px` kare ikon rayı, mobilde `< 860px` başparmak alt ikon şeridi; her ikon hücresinde üzerine gelindiğinde gecikmesiz açılan keskin `[data-tip]` etiketi ve alt retro durum çubuğu (`KOMUT: ...`) readout'u.
+  3. **Görev-Odaklı UX, Progressive Disclosure & `[ ← GERİ ]` Güvenliği:** İlk girişte 3 görevlik `/home` merkezi (`Dosyadan Çevir`, `Siteden Yakala`, `Kütüphaneden Oku`); `/studio` içinde yükleme sonrası formu katlayıp doğrudan okuyucuya geçme; `/reader` içinde bölüm listesini gizleyip üstte `[ ← KÜTÜPHANEYE DÖN ]` + Önceki/Sonraki bölüm navigasyonu; masaüstü istasyon ekranları (`Sözlük`, `Kuyruk`, `Ayarlar`, `DB Trace`) ile mobil başparmak akışlarının net ayrımı. Mobile `src/mobile` temasının aynı `60-30-10` ve `BorderRadius.zero` sistemine senkronizasyonu (`Devir #007`).
 
 ---
 

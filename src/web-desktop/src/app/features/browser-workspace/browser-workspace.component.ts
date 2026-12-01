@@ -1,6 +1,7 @@
 import { CommonModule } from '@angular/common';
 import { Component, OnInit, inject, signal } from '@angular/core';
 import { FormsModule } from '@angular/forms';
+import { RouterLink } from '@angular/router';
 import { firstValueFrom } from 'rxjs';
 import { DownloadQueueItemDto, EnqueueChapterDownloadItem } from '../../core/models/wbtoon.models';
 import { GlossaryQueueService } from '../../core/services/glossary-queue.service';
@@ -8,102 +9,118 @@ import { GlossaryQueueService } from '../../core/services/glossary-queue.service
 @Component({
   selector: 'app-browser-workspace',
   standalone: true,
-  imports: [CommonModule, FormsModule],
+  imports: [CommonModule, FormsModule, RouterLink],
   template: `
-    <section class="browser-page">
-      <div class="panel toolbar-card">
-        <h2>Evrensel Gömülü Tarayıcı &amp; Sıralı İndirme Çalışma Alanı</h2>
-        <p class="sub">
-          Tauri WebView2 ve ortak <code>universal-capture.iife.js</code> DOM Y-ekseni sıralayıcısı ile senkron çalışır.
-          CAPTCHA / Paywall algılandığında otomasyon durur.
-        </p>
+    <div class="wb-dock-stack">
+      <div class="wb-pane-header">
+        <div>
+          <h2><i class="ri-compass-3-line"></i> EVRENSEL GÖMÜLÜ TARAYICI &amp; SIRALI İNDİRME</h2>
+          <p class="wb-sub">
+            1) Siteye git → 2) Bölüm veya seri aralığını yakala. CAPTCHA / Paywall algılanırsa otomasyon durur.
+          </p>
+        </div>
+        <a routerLink="/queue" class="wb-btn-secondary" data-tip="İndirme & Çeviri Kuyruğuna Geç">
+          <i class="ri-list-check-3"></i> İş Kuyruğu ({{ queueItems().length }}) →
+        </a>
+      </div>
 
+      <section class="wb-pane">
         <div class="url-row">
           <input
             type="text"
+            class="wb-input"
             [(ngModel)]="targetUrl"
             aria-label="Tarayıcı URL"
             placeholder="https://www.google.com"
           />
-          <button type="button" class="btn-secondary" (click)="setGoogleHome()">Google Aç</button>
-          <button type="button" class="btn-primary" (click)="captureCurrentChapter()" [disabled]="busy()">
-            Bu Bölümü Yakala &amp; Çevir
+          <button type="button" class="wb-icon-sq" (click)="setGoogleHome()" data-tip="Google Başlangıcı">
+            <i class="ri-google-line"></i>
           </button>
-          <button type="button" class="btn-accent" (click)="enqueueSeriesRange()" [disabled]="busy()">
-            Seri Bölümlerini Kuyruğa Ekle
+          <button type="button" class="wb-btn-primary" (click)="captureCurrentChapter()" [disabled]="busy()">
+            <i class="ri-camera-line"></i> Bu Bölümü Yakala &amp; Çevir
+          </button>
+          <button type="button" class="wb-btn-secondary" (click)="enqueueSeriesRange()" [disabled]="busy()">
+            <i class="ri-play-list-add-line"></i> Seri Bölümlerini Kuyruğa Ekle
           </button>
         </div>
 
         <div class="meta-row">
-          <input type="text" [(ngModel)]="seriesTitle" placeholder="Seri Adı (örn. Return of the Crazy Demon)" />
-          <input type="number" [(ngModel)]="startChapter" min="1" placeholder="Başlangıç" />
-          <input type="number" [(ngModel)]="endChapter" min="1" placeholder="Bitiş" />
-          <input type="text" [(ngModel)]="customCssSelector" placeholder="Özel CSS Seçici (örn. img.panel-img)" />
+          <label class="wb-field">
+            <span>Seri Adı</span>
+            <input type="text" [(ngModel)]="seriesTitle" placeholder="Return of the Crazy Demon" />
+          </label>
+          <label class="wb-field">
+            <span>Başlangıç Bölüm</span>
+            <input type="number" [(ngModel)]="startChapter" min="1" />
+          </label>
+          <label class="wb-field">
+            <span>Bitiş Bölüm</span>
+            <input type="number" [(ngModel)]="endChapter" min="1" />
+          </label>
+          <label class="wb-field">
+            <span>Özel CSS Seçici (Öğe Seçici)</span>
+            <input type="text" [(ngModel)]="customCssSelector" placeholder="img.panel-img" />
+          </label>
         </div>
 
         @if (safetyAlert()) {
-          <div class="safety-banner" role="alert">
-            <strong>Güvenlik / Doğrulama Kapısı Algılandı:</strong> {{ safetyAlert() }}
+          <div class="wb-banner error" role="alert">
+            <i class="ri-shield-keyhole-line"></i>
+            <strong> Güvenlik / Doğrulama Kapısı Algılandı:</strong> {{ safetyAlert() }}
           </div>
         }
         @if (statusMessage()) {
-          <div class="status-line">{{ statusMessage() }}</div>
+          <div class="wb-sub status-gap"><i class="ri-information-line"></i> {{ statusMessage() }}</div>
         }
+      </section>
+
+      <div class="wb-pane-header">
+        <h3><i class="ri-download-2-line"></i> SIRALI BÖLÜM İNDİRME KUYRUĞU ({{ queueItems().length }})</h3>
+        <button type="button" class="wb-icon-sq" (click)="refreshQueue()" data-tip="Kuyruğu Yenile">
+          <i class="ri-refresh-line"></i>
+        </button>
       </div>
 
-      <div class="panel queue-card">
-        <div class="queue-header">
-          <h3>Sıralı Bölüm İndirme Kuyruğu ({{ queueItems().length }})</h3>
-          <button type="button" class="btn-secondary" (click)="refreshQueue()">Kuyruğu Yenile</button>
-        </div>
+      <section class="wb-pane">
         @if (queueItems().length === 0) {
-          <p class="empty-note">Kuyrukta bekleyen indirme yok. Yukarıdan bölüm URL aralığı ekleyebilirsiniz.</p>
+          <p class="wb-sub">Kuyrukta bekleyen indirme yok. Yukarıdan bölüm URL aralığı ekleyebilirsiniz.</p>
         } @else {
-          <table class="queue-table">
-            <thead>
-              <tr>
-                <th>Seri</th>
-                <th>Bölüm</th>
-                <th>Mod</th>
-                <th>Durum</th>
-                <th>Deneme / Kaynak URL</th>
-              </tr>
-            </thead>
-            <tbody>
-              @for (item of queueItems(); track item.id) {
+          <div class="wb-table-wrap">
+            <table class="wb-table">
+              <thead>
                 <tr>
-                  <td>{{ item.seriesTitle }}</td>
-                  <td>#{{ item.chapterNumber }}</td>
-                  <td>{{ item.captureMode }}</td>
-                  <td>{{ item.status }}</td>
-                  <td>{{ item.retryCount }} • {{ item.sourceUrl ?? '-' }}</td>
+                  <th>Seri</th>
+                  <th>Bölüm</th>
+                  <th>Mod</th>
+                  <th>Durum</th>
+                  <th>Deneme / Kaynak URL</th>
                 </tr>
-              }
-            </tbody>
-          </table>
+              </thead>
+              <tbody>
+                @for (item of queueItems(); track item.id) {
+                  <tr>
+                    <td><strong>{{ item.seriesTitle }}</strong></td>
+                    <td>#{{ item.chapterNumber }}</td>
+                    <td><span class="wb-tag">{{ item.captureMode }}</span></td>
+                    <td><span class="wb-tag live">{{ item.status }}</span></td>
+                    <td>{{ item.retryCount }} • {{ item.sourceUrl ?? '-' }}</td>
+                  </tr>
+                }
+              </tbody>
+            </table>
+          </div>
         }
-      </div>
-    </section>
+      </section>
+    </div>
   `,
   styles: [
     `
-      .browser-page { display: flex; flex-direction: column; gap: 1rem; }
-      .panel { background: #131a2a; border: 1px solid #263149; border-radius: 12px; padding: 1.1rem; }
-      .sub { color: #94a3b8; font-size: 0.9rem; margin-bottom: 0.9rem; }
-      .url-row, .meta-row { display: grid; gap: 0.6rem; margin-bottom: 0.65rem; }
-      .url-row { grid-template-columns: 1fr auto auto auto; }
-      .meta-row { grid-template-columns: 1.4fr 0.6fr 0.6fr 1.2fr; }
-      input { background: #0b101b; border: 1px solid #2f3e5c; border-radius: 8px; color: #f1f5f9; padding: 0.55rem 0.75rem; }
-      button { border: none; border-radius: 8px; padding: 0.55rem 0.9rem; font-weight: 600; cursor: pointer; }
-      .btn-primary { background: #38bdf8; color: #082f49; }
-      .btn-accent { background: #a855f7; color: #ffffff; }
-      .btn-secondary { background: #1e293b; color: #e2e8f0; border: 1px solid #334155; }
-      .safety-banner { background: #7f1d1d; border: 1px solid #f87171; color: #fef2f2; padding: 0.7rem 0.9rem; border-radius: 8px; margin-top: 0.5rem; }
-      .status-line { color: #7dd3fc; font-size: 0.88rem; margin-top: 0.45rem; }
-      .queue-header { display: flex; justify-content: space-between; align-items: center; margin-bottom: 0.7rem; }
-      .queue-table { width: 100%; border-collapse: collapse; font-size: 0.9rem; }
-      .queue-table th, .queue-table td { text-align: left; padding: 0.5rem; border-bottom: 1px solid #233048; }
-      .empty-note { color: #94a3b8; font-size: 0.9rem; }
+      .url-row { display: grid; grid-template-columns: 1fr auto auto auto; gap: 0.5rem; margin-bottom: 0.75rem; }
+      .meta-row { display: grid; grid-template-columns: 1.4fr 0.6fr 0.6fr 1.2fr; gap: 0.6rem; margin-bottom: 0.6rem; }
+      .status-gap { margin-top: 0.45rem; }
+      @media (max-width: 860px) {
+        .url-row, .meta-row { grid-template-columns: 1fr; }
+      }
     `,
   ],
 })

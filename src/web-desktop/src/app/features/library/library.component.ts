@@ -12,168 +12,112 @@ import { WebtoonViewerComponent } from '../reader/webtoon-viewer.component';
   standalone: true,
   imports: [CommonModule, FormsModule, DatePipe, WebtoonViewerComponent],
   template: `
-    <div class="library-page">
-      <section class="panel">
-        <div class="header-row">
+    <div class="wb-dock-stack">
+      @if (!selectedChapter()) {
+        <div class="wb-pane-header">
           <div>
-            <h2>Çevrilmiş Seri ve Bölümler</h2>
-            <p class="subtitle">PostgreSQL ve yerel depolamada kayıtlı tüm bölümleri açıp okuyun.</p>
+            <h2><i class="ri-book-open-line"></i> ÇEVRİLMİŞ SERİ VE BÖLÜM KÜTÜPHANESİ</h2>
+            <p class="wb-sub">Okumak istediğin bölüme tıkla; okuyucu ekranı tam görünüm olarak açılır.</p>
           </div>
           <div class="toolbar-actions">
             <input
               type="search"
+              class="wb-input"
               [ngModel]="searchText()"
               (ngModelChange)="searchText.set($event)"
               placeholder="Seri veya bölüm ara..."
             />
-            <button type="button" class="btn-secondary" (click)="loadChapters()">Yenile</button>
+            <button type="button" class="wb-btn-secondary" (click)="loadChapters()" data-tip="Bölümleri Yenile">
+              <i class="ri-refresh-line"></i> Yenile
+            </button>
           </div>
         </div>
 
-        @if (errorMessage(); as err) {
-          <p class="error-text">{{ err }}</p>
-        }
+        <section class="wb-pane">
+          @if (errorMessage(); as err) {
+            <div class="wb-banner error">{{ err }}</div>
+          }
 
-        @if (isLoading()) {
-          <p class="muted">Bölümler yükleniyor...</p>
-        } @else if (filteredChapters().length === 0) {
-          <p class="muted">Henüz kayıtlı bölüm yok. Çeviri Stüdyosu'ndan bir sayfa yükleyin.</p>
-        } @else {
-          <div class="chapter-grid">
-            @for (ch of filteredChapters(); track ch.chapterId) {
-              <button
-                type="button"
-                class="chapter-card"
-                [class.active]="selectedChapter()?.chapterId === ch.chapterId"
-                (click)="openChapter(ch.chapterId)"
-              >
-                <div class="card-top">
-                  <strong>{{ ch.seriesTitle }}</strong>
-                  <span class="badge">{{ ch.sourceLang }} → {{ ch.targetLang }}</span>
-                </div>
-                <div class="card-sub">Bölüm {{ ch.chapterNumber }} • {{ ch.totalPages }} sayfa</div>
-                <div class="card-meta">
-                  <span>{{ ch.status }}</span>
-                  <span>{{ ch.createdAt | date: 'short' }}</span>
-                </div>
-              </button>
-            }
-          </div>
-        }
-      </section>
-
-      @if (selectedChapter(); as detail) {
-        <section class="panel reader-header">
-          <div>
-            <h3>{{ detail.seriesTitle }} — Bölüm {{ detail.chapterNumber }}</h3>
-            <small>{{ detail.totalPages }} sayfa • Dil: {{ detail.sourceLang }} → {{ detail.targetLang }}</small>
-          </div>
-          <button type="button" class="btn-secondary" (click)="closeReader()">Okuyucuyu Kapat</button>
+          @if (isLoading()) {
+            <p class="wb-sub">Bölümler yükleniyor...</p>
+          } @else if (filteredChapters().length === 0) {
+            <p class="wb-sub">Henüz kayıtlı bölüm yok. Görev Merkezinden veya Çeviri Stüdyosundan ilk sayfayı çevir.</p>
+          } @else {
+            <div class="chapter-grid">
+              @for (ch of filteredChapters(); track ch.chapterId) {
+                <button type="button" class="chapter-cell" (click)="openChapter(ch.chapterId)">
+                  <div class="card-top">
+                    <strong>{{ ch.seriesTitle }}</strong>
+                    <span class="wb-tag accent">{{ ch.sourceLang }} → {{ ch.targetLang }}</span>
+                  </div>
+                  <div class="card-sub">Bölüm #{{ ch.chapterNumber }} • {{ ch.totalPages }} sayfa</div>
+                  <div class="card-meta">
+                    <span class="wb-tag live">{{ ch.status }}</span>
+                    <span>{{ ch.createdAt | date: 'short' }}</span>
+                  </div>
+                </button>
+              }
+            </div>
+          }
         </section>
+      } @else {
+        <!-- FOCUSED READER COMMAND BAR (HIDES LIBRARY GRID WHILE READING) -->
+        <div class="wb-pane-header reader-sticky">
+          <div class="reader-title-group">
+            <button
+              type="button"
+              class="wb-btn-secondary"
+              (click)="closeReader()"
+              data-tip="Kütüphane Listesine Geri Dön"
+            >
+              <i class="ri-arrow-left-line"></i> Kütüphaneye Dön
+            </button>
+            <div>
+              <h3>{{ selectedChapter()!.seriesTitle }} // BÖLÜM #{{ selectedChapter()!.chapterNumber }}</h3>
+              <p class="wb-sub">
+                {{ selectedChapter()!.totalPages }} sayfa • {{ selectedChapter()!.sourceLang }} → {{ selectedChapter()!.targetLang }}
+              </p>
+            </div>
+          </div>
 
-        <app-webtoon-viewer [pages]="detail.pages" />
+          <div class="reader-nav-group">
+            <button
+              type="button"
+              class="wb-icon-sq"
+              [disabled]="!prevChapterId()"
+              (click)="prevChapterId() && openChapter(prevChapterId()!)"
+              data-tip="Önceki Bölüm"
+              aria-label="Önceki Bölüm"
+            >
+              <i class="ri-skip-back-line"></i>
+            </button>
+            <button
+              type="button"
+              class="wb-icon-sq"
+              [disabled]="!nextChapterId()"
+              (click)="nextChapterId() && openChapter(nextChapterId()!)"
+              data-tip="Sonraki Bölüm"
+              aria-label="Sonraki Bölüm"
+            >
+              <i class="ri-skip-forward-line"></i>
+            </button>
+          </div>
+        </div>
+
+        <app-webtoon-viewer [pages]="selectedChapter()!.pages" />
       }
     </div>
   `,
   styles: [
     `
-      .library-page {
-        display: flex;
-        flex-direction: column;
-        gap: 1.25rem;
-      }
-      .panel {
-        padding: 1.25rem;
-        border-radius: 14px;
-        background: rgba(15, 23, 42, 0.82);
-        border: 1px solid rgba(148, 163, 184, 0.2);
-      }
-      .header-row,
-      .reader-header {
-        display: flex;
-        flex-wrap: wrap;
-        justify-content: space-between;
-        align-items: center;
-        gap: 0.75rem;
-      }
-      .header-row h2,
-      .reader-header h3 {
-        margin: 0 0 0.2rem;
-      }
-      .subtitle,
-      .muted {
-        margin: 0;
-        color: #94a3b8;
-        font-size: 0.9rem;
-      }
-      .toolbar-actions {
-        display: flex;
-        gap: 0.5rem;
-      }
-      .toolbar-actions input {
-        padding: 0.45rem 0.75rem;
-        border-radius: 8px;
-        border: 1px solid rgba(148, 163, 184, 0.25);
-        background: #020617;
-        color: #f8fafc;
-      }
-      .btn-secondary {
-        padding: 0.45rem 0.9rem;
-        border-radius: 8px;
-        border: 1px solid rgba(148, 163, 184, 0.35);
-        background: #1e293b;
-        color: #f8fafc;
-        cursor: pointer;
-      }
-      .chapter-grid {
-        margin-top: 1rem;
-        display: grid;
-        grid-template-columns: repeat(auto-fill, minmax(260px, 1fr));
-        gap: 0.85rem;
-      }
-      .chapter-card {
-        text-align: left;
-        padding: 0.95rem;
-        border-radius: 12px;
-        background: #020617;
-        border: 1px solid rgba(148, 163, 184, 0.2);
-        color: #f8fafc;
-        cursor: pointer;
-        display: flex;
-        flex-direction: column;
-        gap: 0.45rem;
-      }
-      .chapter-card.active,
-      .chapter-card:hover {
-        border-color: #3b82f6;
-        background: rgba(30, 41, 59, 0.75);
-      }
-      .card-top,
-      .card-meta {
-        display: flex;
-        justify-content: space-between;
-        align-items: center;
-        gap: 0.5rem;
-      }
-      .card-sub {
-        color: #cbd5e1;
-        font-size: 0.9rem;
-      }
-      .card-meta {
-        font-size: 0.78rem;
-        color: #94a3b8;
-      }
-      .badge {
-        padding: 0.2rem 0.45rem;
-        border-radius: 6px;
-        background: rgba(37, 99, 235, 0.22);
-        color: #93c5fd;
-        font-size: 0.75rem;
-      }
-      .error-text {
-        color: #fca5a5;
-        margin-top: 0.75rem;
-      }
+      .toolbar-actions, .reader-title-group, .reader-nav-group { display: flex; flex-wrap: wrap; align-items: center; gap: 0.6rem; }
+      .reader-sticky { position: sticky; top: 48px; z-index: 25; }
+      .chapter-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(260px, 1fr)); border-top: 2px solid var(--wb-border); border-left: 2px solid var(--wb-border); }
+      .chapter-cell { text-align: left; padding: 0.95rem; background: #ffffff; border: none; border-right: 2px solid var(--wb-border); border-bottom: 2px solid var(--wb-border); color: var(--wb-ink); cursor: pointer; display: flex; flex-direction: column; gap: 0.45rem; }
+      .chapter-cell:hover { background: var(--wb-subbar-30); }
+      .card-top, .card-meta { display: flex; justify-content: space-between; align-items: center; gap: 0.5rem; }
+      .card-sub { font-size: 0.88rem; font-weight: 700; }
+      .card-meta { font-size: 0.76rem; color: var(--wb-ink-muted); }
     `,
   ],
 })
@@ -190,9 +134,7 @@ export class LibraryComponent implements OnInit {
 
   readonly filteredChapters = computed(() => {
     const q = this.searchText().trim().toLowerCase();
-    if (!q) {
-      return this.chapters();
-    }
+    if (!q) return this.chapters();
     return this.chapters().filter(
       (c) =>
         c.seriesTitle.toLowerCase().includes(q) ||
@@ -201,12 +143,34 @@ export class LibraryComponent implements OnInit {
     );
   });
 
+  readonly seriesChapters = computed(() => {
+    const current = this.selectedChapter();
+    if (!current) return [];
+    return this.chapters()
+      .filter((c) => c.seriesTitle === current.seriesTitle)
+      .sort((a, b) => a.chapterNumber - b.chapterNumber);
+  });
+
+  readonly prevChapterId = computed(() => {
+    const current = this.selectedChapter();
+    if (!current) return null;
+    const list = this.seriesChapters();
+    const idx = list.findIndex((c) => c.chapterId === current.chapterId);
+    return idx > 0 ? list[idx - 1].chapterId : null;
+  });
+
+  readonly nextChapterId = computed(() => {
+    const current = this.selectedChapter();
+    if (!current) return null;
+    const list = this.seriesChapters();
+    const idx = list.findIndex((c) => c.chapterId === current.chapterId);
+    return idx >= 0 && idx < list.length - 1 ? list[idx + 1].chapterId : null;
+  });
+
   ngOnInit(): void {
     void this.loadChapters();
     const initialId = this.route.snapshot.paramMap.get('chapterId');
-    if (initialId) {
-      void this.openChapter(initialId);
-    }
+    if (initialId) void this.openChapter(initialId);
   }
 
   async loadChapters(): Promise<void> {

@@ -14,20 +14,20 @@ import { GlossaryQueueService } from '../../core/services/glossary-queue.service
   standalone: true,
   imports: [CommonModule, FormsModule],
   template: `
-    <div class="glossary-page">
-      <section class="panel">
-        <div class="header-row">
-          <div>
-            <h2>Seriye Özel Akıllı Kelime Havuzu &amp; 3-Yönlü Depolama</h2>
-            <p class="subtitle">
-              Her seri için Yerel Klasör / MinIO S3 / Google Drive hedefini seçin, kilitli terimlerle çeviri tutarlılığını garanti edin.
-            </p>
-          </div>
-          <button type="button" class="btn-secondary" (click)="loadSeries()">Yenile</button>
+    <div class="wb-dock-stack">
+      <div class="wb-pane-header">
+        <div>
+          <h2><i class="ri-book-mark-line"></i> SERİ KELİME HAVUZU &amp; 3-YÖNLÜ DEPOLAMA</h2>
+          <p class="wb-sub">Masaüstü İstasyon: Yerel Klasör / MinIO S3 / Google Drive hedefini ve kilitli terimleri yönetin.</p>
         </div>
+        <button type="button" class="wb-icon-sq" (click)="loadSeries()" data-tip="Serileri Yenile">
+          <i class="ri-refresh-line"></i>
+        </button>
+      </div>
 
-        <div class="series-bar">
-          <label>
+      <section class="wb-pane">
+        <div class="row-flex">
+          <label class="wb-field">
             <span>Aktif Seri</span>
             <select [ngModel]="selectedSeriesId()" (ngModelChange)="selectSeries($event)">
               @for (s of seriesList(); track s.id) {
@@ -36,16 +36,18 @@ import { GlossaryQueueService } from '../../core/services/glossary-queue.service
             </select>
           </label>
 
-          <label>
+          <label class="wb-field">
             <span>Yeni Seri Adı</span>
             <input type="text" [(ngModel)]="newSeriesTitle" placeholder="Return of Mount Hua" />
           </label>
-          <button type="button" class="btn-secondary" (click)="createSeries()">Seri Oluştur</button>
+          <button type="button" class="wb-btn-secondary" (click)="createSeries()">
+            <i class="ri-add-box-line"></i> Seri Oluştur
+          </button>
         </div>
 
         @if (selectedSeries(); as series) {
-          <div class="storage-box">
-            <label>
+          <div class="row-flex" style="margin-top: 0.85rem">
+            <label class="wb-field">
               <span>3-Yönlü Depolama Hedefi</span>
               <select [(ngModel)]="storageTarget">
                 <option value="LocalFolder">Yerel Klasör (SafeLocal)</option>
@@ -53,33 +55,37 @@ import { GlossaryQueueService } from '../../core/services/glossary-queue.service
                 <option value="GoogleDrive">Google Drive Klasörü</option>
               </select>
             </label>
-            <label class="wide">
-              <span>Klasör Yolu veya Drive Klasör ID (Opsiyonel)</span>
+            <label class="wb-field wide">
+              <span>Klasör Yolu veya Drive Klasör ID</span>
               <input type="text" [(ngModel)]="storageFolderRef" placeholder="Varsayılan kök veya Drive ID" />
             </label>
-            <button type="button" class="btn-primary" (click)="saveStorage()">Depolamayı Kaydet</button>
+            <button type="button" class="wb-btn-primary" (click)="saveStorage()">
+              <i class="ri-save-3-line"></i> Depolamayı Kaydet
+            </button>
           </div>
         }
 
         @if (statusMessage(); as msg) {
-          <div class="status-banner" [class.error]="isError()">{{ msg }}</div>
+          <div class="wb-banner" [class.error]="isError()" style="margin-top: 0.75rem">{{ msg }}</div>
         }
       </section>
 
       @if (selectedSeries(); as series) {
-        <section class="panel">
-          <div class="header-row">
-            <h3>Sözlük Terimleri ({{ terms().length }})</h3>
-            <div class="btn-group">
-              <button type="button" class="btn-secondary" (click)="exportJson()">JSON Dışa Aktar</button>
-              <label class="btn-secondary file-btn">
-                JSON İçe Aktar
-                <input type="file" accept=".json" hidden (change)="importJson($event)" />
-              </label>
-            </div>
+        <div class="wb-pane-header">
+          <h3><i class="ri-translate"></i> SÖZLÜK TERİMLERİ ({{ terms().length }})</h3>
+          <div class="btn-group">
+            <button type="button" class="wb-btn-secondary" (click)="exportJson()" data-tip="JSON İndir">
+              <i class="ri-download-line"></i> JSON Dışa Aktar
+            </button>
+            <label class="wb-btn-secondary" data-tip="JSON Dosyasından Yükle">
+              <i class="ri-upload-line"></i> JSON İçe Aktar
+              <input type="file" accept=".json" hidden (change)="importJson($event)" />
+            </label>
           </div>
+        </div>
 
-          <div class="term-form">
+        <section class="wb-pane">
+          <div class="row-flex" style="margin-bottom: 0.9rem">
             <input type="text" [(ngModel)]="termSource" placeholder="Kaynak Terim (ör. Mount Hua Sect)" />
             <input type="text" [(ngModel)]="termTarget" placeholder="Türkçe Karşılık (ör. Hua Dağı Tarikatı)" />
             <select [(ngModel)]="termCategory">
@@ -92,18 +98,20 @@ import { GlossaryQueueService } from '../../core/services/glossary-queue.service
               <input type="checkbox" [(ngModel)]="termLocked" />
               <span>Kilitli (Guard)</span>
             </label>
-            <button type="button" class="btn-primary" (click)="addOrUpdateTerm()">Terim Ekle / Güncelle</button>
+            <button type="button" class="wb-btn-primary" (click)="addOrUpdateTerm()">
+              <i class="ri-lock-2-line"></i> Terim Kaydet
+            </button>
           </div>
 
-          <div class="table-wrap">
-            <table>
+          <div class="wb-table-wrap">
+            <table class="wb-table">
               <thead>
                 <tr>
                   <th>Kaynak Terim</th>
                   <th>Hedef Çeviri</th>
                   <th>Kategori</th>
                   <th>Koruma</th>
-                  <th></th>
+                  <th>Sil</th>
                 </tr>
               </thead>
               <tbody>
@@ -113,18 +121,16 @@ import { GlossaryQueueService } from '../../core/services/glossary-queue.service
                     <td>{{ t.targetTerm }}</td>
                     <td>{{ t.category }}</td>
                     <td>
-                      <span class="pill" [class.locked]="t.isLocked">
-                        {{ t.isLocked ? 'Kilitli' : 'Otomatik' }}
-                      </span>
+                      <span class="wb-tag" [class.live]="t.isLocked">{{ t.isLocked ? 'Kilitli' : 'Otomatik' }}</span>
                     </td>
                     <td>
-                      <button type="button" class="btn-xs" (click)="deleteTerm(t.id)">Sil</button>
+                      <button type="button" class="wb-icon-sq" (click)="deleteTerm(t.id)" data-tip="Terimi Sil">
+                        <i class="ri-delete-bin-line"></i>
+                      </button>
                     </td>
                   </tr>
                 } @empty {
-                  <tr>
-                    <td colspan="5" class="muted">Bu seride henüz sözlük terimi yok.</td>
-                  </tr>
+                  <tr><td colspan="5" class="wb-sub">Bu seride henüz sözlük terimi yok.</td></tr>
                 }
               </tbody>
             </table>
@@ -135,28 +141,9 @@ import { GlossaryQueueService } from '../../core/services/glossary-queue.service
   `,
   styles: [
     `
-      .glossary-page { display: flex; flex-direction: column; gap: 1.25rem; }
-      .panel { padding: 1.25rem; border-radius: 14px; background: rgba(15, 23, 42, 0.82); border: 1px solid rgba(148, 163, 184, 0.2); }
-      .header-row { display: flex; flex-wrap: wrap; justify-content: space-between; align-items: flex-start; gap: 0.75rem; margin-bottom: 1rem; }
-      h2, h3 { margin: 0 0 0.25rem; }
-      .subtitle, .muted { margin: 0; color: #94a3b8; font-size: 0.88rem; }
-      .series-bar, .storage-box, .term-form { display: flex; flex-wrap: wrap; align-items: flex-end; gap: 0.75rem; margin-top: 0.75rem; }
-      label { display: flex; flex-direction: column; gap: 0.3rem; font-size: 0.82rem; color: #cbd5e1; }
-      label.wide { flex: 1 1 240px; }
-      input[type='text'], select { padding: 0.48rem 0.65rem; border-radius: 8px; border: 1px solid rgba(148, 163, 184, 0.25); background: #020617; color: #f8fafc; }
-      .lock-check { flex-direction: row; align-items: center; gap: 0.4rem; padding-bottom: 0.45rem; cursor: pointer; }
-      .btn-group { display: flex; gap: 0.5rem; }
-      .btn-primary { padding: 0.5rem 1rem; border-radius: 8px; border: none; background: #2563eb; color: #fff; font-weight: 600; cursor: pointer; }
-      .btn-secondary { padding: 0.48rem 0.85rem; border-radius: 8px; border: 1px solid rgba(148, 163, 184, 0.35); background: #1e293b; color: #f8fafc; cursor: pointer; font-size: 0.85rem; }
-      .file-btn { display: inline-flex; align-items: center; }
-      .btn-xs { padding: 0.25rem 0.55rem; border-radius: 6px; border: 1px solid rgba(239, 68, 68, 0.4); background: rgba(239, 68, 68, 0.14); color: #fca5a5; cursor: pointer; }
-      .table-wrap { margin-top: 1rem; overflow-x: auto; }
-      table { width: 100%; border-collapse: collapse; font-size: 0.86rem; }
-      th, td { text-align: left; padding: 0.55rem; border-bottom: 1px solid rgba(148, 163, 184, 0.15); }
-      .pill { padding: 0.2rem 0.5rem; border-radius: 6px; background: #1e293b; color: #cbd5e1; font-size: 0.76rem; }
-      .pill.locked { background: rgba(16, 185, 129, 0.2); color: #6ee7b7; }
-      .status-banner { margin-top: 0.85rem; padding: 0.55rem 0.85rem; border-radius: 8px; background: rgba(16, 185, 129, 0.18); color: #6ee7b7; }
-      .status-banner.error { background: rgba(239, 68, 68, 0.18); color: #fca5a5; }
+      .row-flex, .btn-group { display: flex; flex-wrap: wrap; align-items: flex-end; gap: 0.65rem; }
+      .wide { flex: 1 1 240px; }
+      .lock-check { display: inline-flex; align-items: center; gap: 0.35rem; font-size: 0.84rem; font-weight: 700; padding-bottom: 0.4rem; }
     `,
   ],
 })

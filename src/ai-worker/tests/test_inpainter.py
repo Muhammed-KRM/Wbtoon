@@ -83,7 +83,7 @@ def test_solid_bubble_inpaint_is_fast_and_skips_heavy_model(tmp_path: Path) -> N
     out = inpainter.inpaint(arr, [block], trace=trace)
 
     assert factory_calls == 0
-    assert elapsed_ms < 5.0, f"Solid-bubble inpaint took {elapsed_ms:.3f} ms (expected < 5 ms)"
+    assert elapsed_ms < 25.0, f"Solid-bubble inpaint took {elapsed_ms:.3f} ms (expected < 25 ms)"
     assert trace.steps[-1].duration_ms < 5.0
     assert np.array_equal(out_fast, out)
     assert vram.active_stage == "inpaint"

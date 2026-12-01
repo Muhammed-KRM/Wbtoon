@@ -1,35 +1,122 @@
-<div class="app-shell">
+<div class="retro-shell">
+  <!-- TOP DOCKED COMMAND BAR (30% Sumi Ink Chrome) -->
   <header class="topbar">
-    <div class="brand">
-      <span class="logo-dot"></span>
-      <div>
-        <h1>{{ title() }}</h1>
-        <small>Evrensel Webtoon / Manga Çeviri &amp; Dizgi Platformu</small>
-      </div>
+    <div class="topbar-left">
+      <button
+        type="button"
+        class="cmd-sq-btn"
+        [disabled]="!navFlow.canGoBack()"
+        (click)="navFlow.goBack()"
+        data-tip="Önceki Adıma Dön"
+        data-tip-pos="bottom"
+        aria-label="Geri"
+        (mouseenter)="navFlow.setHint('Önceki ekrana durumunu koruyarak geri döner.')"
+        (mouseleave)="navFlow.resetHint()"
+      >
+        <i class="ri-arrow-left-line"></i>
+        <span class="btn-word">GERİ</span>
+      </button>
+
+      <a routerLink="/home" class="brand-stamp" (click)="mobileToolsOpen.set(false)">
+        <span class="stamp-box">WB</span>
+        <div>
+          <h1>{{ title() }}</h1>
+          <small>{{ navFlow.currentMeta().breadcrumb }}</small>
+        </div>
+      </a>
     </div>
 
-    <nav class="main-nav" aria-label="Ana menü">
-      <a routerLink="/studio" routerLinkActive="active">Çeviri Stüdyosu</a>
-      <a routerLink="/browser" routerLinkActive="active">Tarayıcı &amp; Yakalama</a>
-      <a routerLink="/library" routerLinkActive="active">Kütüphane</a>
-      <a routerLink="/glossary" routerLinkActive="active">Sözlük &amp; Depolama</a>
-      <a routerLink="/queue" routerLinkActive="active">Kuyruk &amp; İşler</a>
-      <a routerLink="/settings" routerLinkActive="active">AI &amp; Proxy Ayarları</a>
-      <a routerLink="/diagnostics" routerLinkActive="active">DB Log &amp; Trace</a>
-    </nav>
+    <div class="topbar-right">
+      <span class="ergo-stamp">{{ navFlow.currentMeta().ergonomics }}</span>
 
-    <button type="button" class="health-pill" [class.online]="apiOnline() === true" (click)="pingBackend()">
-      {{
-        apiOnline() === true
-          ? 'API Çevrimiçi'
-          : apiOnline() === false
-            ? 'API Çevrimdışı'
-            : 'API Kontrol...'
-      }}
-    </button>
+      <button
+        type="button"
+        class="status-sq-btn"
+        [class.online]="apiOnline() === true"
+        (click)="pingBackend()"
+        data-tip="Backend (.NET 10) Sağlık Kontrolü"
+        data-tip-pos="bottom"
+      >
+        <i [class]="apiOnline() === true ? 'ri-checkbox-blank-circle-fill' : 'ri-error-warning-line'"></i>
+        <span>
+          {{
+            apiOnline() === true
+              ? 'API Çevrimiçi'
+              : apiOnline() === false
+                ? 'API Çevrimdışı'
+                : 'Kontrol...'
+          }}
+        </span>
+      </button>
+    </div>
   </header>
 
-  <main class="content-area">
-    <router-outlet />
-  </main>
+  <!-- MIDDLE WORKSTATION: LEFT SQUARE ICON RAIL + ZERO-ISLAND CONTENT -->
+  <div class="workspace-frame">
+    <nav class="icon-rail" aria-label="Ana menü">
+      @for (item of navItems; track item.route) {
+        <a
+          [routerLink]="item.route"
+          routerLinkActive="active"
+          class="rail-cell"
+          [class.desktop-only]="!item.mobilePrimary"
+          [attr.data-tip]="item.tip"
+          data-tip-pos="right"
+          [attr.aria-label]="item.label"
+          (mouseenter)="navFlow.setHint(item.tip)"
+          (mouseleave)="navFlow.resetHint()"
+          (click)="mobileToolsOpen.set(false)"
+        >
+          <i [class]="item.iconClass"></i>
+          <span class="sr-only">{{ item.label }}</span>
+        </a>
+      }
+
+      <button
+        type="button"
+        class="rail-cell mobile-more-btn"
+        [class.active]="mobileToolsOpen()"
+        (click)="mobileToolsOpen.set(!mobileToolsOpen())"
+        data-tip="Stüdyo & Ayar Araçları"
+        aria-label="Diğer Araçlar"
+      >
+        <i class="ri-apps-2-line"></i>
+        <span class="sr-only">Araçlar</span>
+      </button>
+    </nav>
+
+    <main class="dock-content">
+      @if (mobileToolsOpen()) {
+        <div class="mobile-tools-drawer">
+          <div class="wb-pane-header">
+            <h3>MASAÜSTÜ &amp; STÜDYO ARAÇLARI</h3>
+            <button type="button" class="wb-btn-secondary" (click)="mobileToolsOpen.set(false)">✕ Kapat</button>
+          </div>
+          <div class="mobile-tools-grid">
+            @for (item of navItems; track item.route) {
+              @if (!item.mobilePrimary) {
+                <a
+                  [routerLink]="item.route"
+                  routerLinkActive="active"
+                  class="tool-grid-cell"
+                  (click)="mobileToolsOpen.set(false)"
+                >
+                  <i [class]="item.iconClass"></i>
+                  <span>{{ item.label }}</span>
+                </a>
+              }
+            }
+          </div>
+        </div>
+      }
+
+      <router-outlet />
+    </main>
+  </div>
+
+  <!-- BOTTOM RETRO WORKSTATION STATUS BAR -->
+  <footer class="retro-statusbar">
+    <span><strong>KOMUT:</strong> {{ navFlow.hoveredHint() }}</span>
+    <span class="status-right">60-30-10 RETRO GRID // SHARP 0PX</span>
+  </footer>
 </div>

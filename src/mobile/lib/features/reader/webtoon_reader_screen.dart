@@ -1,4 +1,4 @@
-/// 120 fps zero-OOM vertical webtoon reader + CBZ/image upload + layer inspector.
+/// 120 fps zero-OOM vertical webtoon reader + CBZ upload + progressive disclosure + 3-task guide.
 library;
 
 import 'dart:io';
@@ -12,7 +12,14 @@ import '../../core/state/mobile_providers.dart';
 import '../../core/storage/cbz_archive_loader.dart';
 
 class WebtoonReaderScreen extends ConsumerStatefulWidget {
-  const WebtoonReaderScreen({super.key});
+  const WebtoonReaderScreen({
+    super.key,
+    this.onOpenBrowser,
+    this.onOpenLibrary,
+  });
+
+  final VoidCallback? onOpenBrowser;
+  final VoidCallback? onOpenLibrary;
 
   @override
   ConsumerState<WebtoonReaderScreen> createState() => _WebtoonReaderScreenState();
@@ -22,6 +29,7 @@ class _WebtoonReaderScreenState extends ConsumerState<WebtoonReaderScreen> {
   final _seriesCtrl = TextEditingController(text: 'Return of Mount Hua');
   final _chapterCtrl = TextEditingController(text: '101');
   String _sourceLang = 'ko';
+  bool _showMeta = false;
 
   @override
   void dispose() {
@@ -70,57 +78,63 @@ class _WebtoonReaderScreenState extends ConsumerState<WebtoonReaderScreen> {
     return Column(
       children: [
         Container(
-          color: const Color(0xFF111827),
+          color: const Color(0xFFE2DDD2),
           padding: const EdgeInsets.fromLTRB(12, 8, 12, 8),
           child: Column(
             children: [
               Row(
                 children: [
                   Expanded(
-                    child: TextField(
-                      controller: _seriesCtrl,
-                      decoration: const InputDecoration(
-                        labelText: 'Seri Adı',
-                        isDense: true,
-                        border: OutlineInputBorder(),
-                      ),
+                    child: FilledButton.icon(
+                      onPressed: session.isTranslating ? null : _pickAndTranslate,
+                      icon: const Icon(Icons.upload_file),
+                      label: Text(cfg.mode == TranslationMode.direct ? 'Sayfa / .CBZ Çevir (Direct)' : 'Sunucuda Çevir'),
                     ),
                   ),
                   const SizedBox(width: 8),
-                  SizedBox(
-                    width: 68,
-                    child: TextField(
-                      controller: _chapterCtrl,
-                      keyboardType: TextInputType.number,
-                      decoration: const InputDecoration(
-                        labelText: 'Bölüm',
-                        isDense: true,
-                        border: OutlineInputBorder(),
-                      ),
-                    ),
-                  ),
-                  const SizedBox(width: 8),
-                  DropdownButton<String>(
-                    value: _sourceLang,
-                    items: const [
-                      DropdownMenuItem(value: 'ko', child: Text('KO')),
-                      DropdownMenuItem(value: 'ja', child: Text('JA')),
-                      DropdownMenuItem(value: 'en', child: Text('EN')),
-                    ],
-                    onChanged: (v) => setState(() => _sourceLang = v ?? 'ko'),
+                  IconButton.outlined(
+                    tooltip: 'Bölüm Bilgisi & Kaynak Dil',
+                    icon: Icon(_showMeta ? Icons.expand_less : Icons.tune),
+                    onPressed: () => setState(() => _showMeta = !_showMeta),
                   ),
                 ],
               ),
-              const SizedBox(height: 8),
-              Row(
-                children: [
-                  FilledButton.icon(
-                    onPressed: session.isTranslating ? null : _pickAndTranslate,
-                    icon: const Icon(Icons.upload_file),
-                    label: Text(cfg.mode == TranslationMode.direct ? 'Sayfa / .CBZ Çevir (Direct)' : 'Sunucuda Çevir'),
-                  ),
-                  const SizedBox(width: 8),
-                  if (chapter != null)
+              if (_showMeta) ...[
+                const SizedBox(height: 8),
+                Row(
+                  children: [
+                    Expanded(
+                      child: TextField(
+                        controller: _seriesCtrl,
+                        decoration: const InputDecoration(labelText: 'Seri Adı', isDense: true),
+                      ),
+                    ),
+                    const SizedBox(width: 8),
+                    SizedBox(
+                      width: 68,
+                      child: TextField(
+                        controller: _chapterCtrl,
+                        keyboardType: TextInputType.number,
+                        decoration: const InputDecoration(labelText: 'Bölüm', isDense: true),
+                      ),
+                    ),
+                    const SizedBox(width: 8),
+                    DropdownButton<String>(
+                      value: _sourceLang,
+                      items: const [
+                        DropdownMenuItem(value: 'ko', child: Text('KO')),
+                        DropdownMenuItem(value: 'ja', child: Text('JA')),
+                        DropdownMenuItem(value: 'en', child: Text('EN')),
+                      ],
+                      onChanged: (v) => setState(() => _sourceLang = v ?? 'ko'),
+                    ),
+                  ],
+                ),
+              ],
+              if (chapter != null) ...[
+                const SizedBox(height: 6),
+                Row(
+                  children: [
                     SegmentedButton<bool>(
                       segments: const [
                         ButtonSegment(value: false, label: Text('Türkçe')),
@@ -129,8 +143,9 @@ class _WebtoonReaderScreenState extends ConsumerState<WebtoonReaderScreen> {
                       selected: {session.showOriginal},
                       onSelectionChanged: (s) => ref.read(readerSessionProvider.notifier).toggleOriginal(s.first),
                     ),
-                ],
-              ),
+                  ],
+                ),
+              ],
               if (session.isTranslating) ...[
                 const SizedBox(height: 6),
                 LinearProgressIndicator(value: session.progress),
@@ -143,7 +158,8 @@ class _WebtoonReaderScreenState extends ConsumerState<WebtoonReaderScreen> {
                     session.errorMessage ?? session.statusText,
                     style: TextStyle(
                       fontSize: 12,
-                      color: session.errorMessage != null ? Colors.redAccent : Colors.white70,
+                      fontWeight: FontWeight.w700,
+                      color: session.errorMessage != null ? const Color(0xFF991B1B) : const Color(0xFF141413),
                     ),
                   ),
                 ),
@@ -153,15 +169,39 @@ class _WebtoonReaderScreenState extends ConsumerState<WebtoonReaderScreen> {
         ),
         Expanded(
           child: chapter == null
-              ? const Center(
-                  child: Padding(
-                    padding: EdgeInsets.all(24),
-                    child: Text(
-                      'Sunucusuz Telefon Modu (Direct Mode) aktif.\nBir webtoon sayfası veya .cbz arşivi seçtiğinde 0px kesintisiz dikey okuyucu burada açılır.',
-                      textAlign: TextAlign.center,
-                      style: TextStyle(color: Colors.white60),
+              ? ListView(
+                  padding: const EdgeInsets.all(14),
+                  children: [
+                    const Text(
+                      'NE YAPMAK İSTİYORSUN?',
+                      style: TextStyle(fontWeight: FontWeight.w900, fontSize: 15, letterSpacing: 0.6),
                     ),
-                  ),
+                    const SizedBox(height: 8),
+                    Card(
+                      child: ListTile(
+                        leading: const Icon(Icons.upload_file, color: Color(0xFFD9381E)),
+                        title: const Text('1. Cihazdan Sayfa veya .CBZ Çevir'),
+                        subtitle: const Text('Sunucusuz Direct Mode ile telefonunda Türkçeye çevir ve oku.'),
+                        trailing: FilledButton(onPressed: _pickAndTranslate, child: const Text('Başla')),
+                      ),
+                    ),
+                    Card(
+                      child: ListTile(
+                        leading: const Icon(Icons.travel_explore, color: Color(0xFF141413)),
+                        title: const Text('2. Tarayıcıdan Bölüm Yakala'),
+                        subtitle: const Text('Webtoon sitelerine gir, tek bölüm veya seri kuyruğu oluştur.'),
+                        trailing: OutlinedButton(onPressed: widget.onOpenBrowser, child: const Text('Aç')),
+                      ),
+                    ),
+                    Card(
+                      child: ListTile(
+                        leading: const Icon(Icons.collections_bookmark, color: Color(0xFF141413)),
+                        title: const Text('3. Kitaplıktan Devam Et'),
+                        subtitle: const Text('Kayıtlı çevirileri ve SAF / Drive depolamayı aç.'),
+                        trailing: OutlinedButton(onPressed: widget.onOpenLibrary, child: const Text('Git')),
+                      ),
+                    ),
+                  ],
                 )
               : InteractiveViewer(
                   minScale: 1.0,

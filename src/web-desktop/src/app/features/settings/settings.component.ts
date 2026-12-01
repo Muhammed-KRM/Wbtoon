@@ -36,35 +36,33 @@ const ORDERED_STAGES: PipelineStageType[] = [
   standalone: true,
   imports: [CommonModule, FormsModule],
   template: `
-    <div class="settings-page">
-      <section class="panel">
-        <div class="header-row">
-          <div>
-            <h2>6 Aşamalı AI Model & Proxy Ayarları</h2>
-            <p class="subtitle">
-              Backend adresi, Antigravity Proxy / Gemini / OpenAI / Ollama uçları ve her pipeline aşamasının modeli burada yönetilir.
-            </p>
-          </div>
-          <div class="preset-row">
-            <button type="button" class="btn-secondary" (click)="applyPreset('antigravity-flash')">
-              Ön-Ayar: Gemini 3.8 Flash Tiered
-            </button>
-            <button type="button" class="btn-secondary" (click)="applyPreset('gemini4-argon')">
-              Ön-Ayar: Gemini 4 Argon / Carbon
-            </button>
-            <button type="button" class="btn-primary" [disabled]="isSaving()" (click)="saveAll()">
-              {{ isSaving() ? 'Kaydediliyor...' : 'Ayarları Kaydet' }}
-            </button>
-          </div>
+    <div class="wb-dock-stack">
+      <div class="wb-pane-header">
+        <div>
+          <h2><i class="ri-equalizer-line"></i> 6 AŞAMALI AI MODEL &amp; PROXY AYARLARI</h2>
+          <p class="wb-sub">Masaüstü İstasyon: Antigravity Proxy / Gemini / OpenAI / Ollama uçları ve şifreli anahtarlar.</p>
         </div>
+        <div class="preset-row">
+          <button type="button" class="wb-btn-secondary" (click)="applyPreset('antigravity-flash')" data-tip="Tüm LLM aşamalarını Gemini 3.8 Flash Tiered yapar">
+            <i class="ri-flashlight-line"></i> Gemini 3.8 Flash
+          </button>
+          <button type="button" class="wb-btn-secondary" (click)="applyPreset('gemini4-argon')" data-tip="Stüdyo & Sözlük aşamalarını Gemini 4 Argon yapar">
+            <i class="ri-cpu-line"></i> Gemini 4 Argon
+          </button>
+          <button type="button" class="wb-btn-primary" [disabled]="isSaving()" (click)="saveAll()">
+            <i class="ri-save-3-line"></i> {{ isSaving() ? 'Kaydediliyor...' : 'Ayarları Kaydet' }}
+          </button>
+        </div>
+      </div>
 
+      <section class="wb-pane">
         <div class="origin-box">
-          <label>
+          <label class="wb-field">
             <span>Backend API Adresi (.NET 10)</span>
             <input type="url" [(ngModel)]="backendOrigin" placeholder="http://localhost:5301" />
           </label>
-          <button type="button" class="btn-secondary" (click)="applyBackendOrigin()">
-            Adresi Uygula & Yenile
+          <button type="button" class="wb-btn-secondary" (click)="applyBackendOrigin()">
+            <i class="ri-check-line"></i> Adresi Uygula
           </button>
 
           <label class="switch-label">
@@ -74,22 +72,24 @@ const ORDERED_STAGES: PipelineStageType[] = [
         </div>
 
         @if (statusMessage(); as msg) {
-          <div class="status-banner" [class.error]="isError()">{{ msg }}</div>
+          <div class="wb-banner" [class.error]="isError()" style="margin-top: 0.75rem">{{ msg }}</div>
         }
       </section>
 
-      <section class="panel">
-        <h3>6 Aşamalı Pipeline Model Atamaları</h3>
-        <div class="stages-grid">
+      <div class="wb-pane-header">
+        <h3><i class="ri-node-tree"></i> 6 AŞAMALI PİPELİNE MODEL ATAMALARI</h3>
+      </div>
+      <section class="wb-pane">
+        <div class="dock-grid-3">
           @for (stage of stages(); track stage.stage) {
-            <div class="sub-card">
-              <div class="sub-head">
+            <div class="grid-cell">
+              <div class="cell-head">
                 <strong>{{ stage.stage }}</strong>
-                <button type="button" class="btn-xs" (click)="fetchModels(stage.provider)">
-                  /models Listele
+                <button type="button" class="wb-btn-secondary" (click)="fetchModels(stage.provider)" data-tip="Sağlayıcıdan canlı /models listesini çek">
+                  <i class="ri-download-cloud-line"></i> /models
                 </button>
               </div>
-              <label>
+              <label class="wb-field">
                 <span>Sağlayıcı</span>
                 <select [(ngModel)]="stage.provider">
                   @for (p of providerNames(); track p) {
@@ -97,22 +97,17 @@ const ORDERED_STAGES: PipelineStageType[] = [
                   }
                 </select>
               </label>
-              <label>
+              <label class="wb-field">
                 <span>Model ID</span>
-                <input
-                  type="text"
-                  [(ngModel)]="stage.modelId"
-                  list="wbtoon-model-suggestions"
-                  placeholder="Model ID"
-                />
+                <input type="text" [(ngModel)]="stage.modelId" list="wbtoon-model-suggestions" placeholder="Model ID" />
               </label>
               <div class="two-col">
-                <label>
-                  <span>Temperature</span>
+                <label class="wb-field">
+                  <span>Temp</span>
                   <input type="number" step="0.1" min="0" max="2" [(ngModel)]="stage.temperature" />
                 </label>
-                <label>
-                  <span>Max Tokens</span>
+                <label class="wb-field">
+                  <span>Max Token</span>
                   <input type="number" step="128" min="64" [(ngModel)]="stage.maxTokens" />
                 </label>
               </div>
@@ -126,49 +121,43 @@ const ORDERED_STAGES: PipelineStageType[] = [
         </datalist>
       </section>
 
-      <section class="panel">
-        <h3>Sağlayıcı Uçları, Şifreli API Anahtarları ve Bağlantı Testi</h3>
-        <div class="providers-grid">
+      <div class="wb-pane-header">
+        <h3><i class="ri-key-2-line"></i> SAĞLAYICI UÇLARI, ŞİFRELİ API ANAHTARLARI &amp; TEST</h3>
+      </div>
+      <section class="wb-pane">
+        <div class="dock-grid-3">
           @for (p of providers(); track p.provider) {
-            <div class="sub-card">
-              <div class="sub-head">
+            <div class="grid-cell">
+              <div class="cell-head">
                 <strong>{{ p.provider }}</strong>
-                <label class="inline-check">
+                <label class="switch-label">
                   <input type="checkbox" [(ngModel)]="p.isEnabled" />
                   <span>Aktif</span>
                 </label>
               </div>
-
-              <label>
+              <label class="wb-field">
                 <span>Base URL</span>
                 <input type="url" [(ngModel)]="p.baseUrl" />
               </label>
-
-              <label>
+              <label class="wb-field">
                 <span>
                   API Anahtarı
                   @if (p.maskedApiKey) {
-                    <small class="masked">({{ p.maskedApiKey }})</small>
+                    <small class="wb-tag">{{ p.maskedApiKey }}</small>
                   }
                 </span>
-                <input
-                  type="password"
-                  [(ngModel)]="p.newApiKey"
-                  placeholder="Boş bırakılırsa mevcut şifreli anahtar korunur"
-                />
+                <input type="password" [(ngModel)]="p.newApiKey" placeholder="Mevcut şifreli anahtar korunur" />
               </label>
-
-              <div class="provider-actions">
-                <button type="button" class="btn-xs" (click)="testProvider(p)">
-                  Bağlantıyı Test Et
+              <div class="cell-head">
+                <button type="button" class="wb-btn-secondary" (click)="testProvider(p)" data-tip="Canlı HTTP bağlantı testi">
+                  <i class="ri-plug-line"></i> Test Et
                 </button>
-                <button type="button" class="btn-xs" (click)="fetchModels(p.provider)">
-                  Modelleri Getir
+                <button type="button" class="wb-btn-secondary" (click)="fetchModels(p.provider)" data-tip="Mevcut modelleri getir">
+                  <i class="ri-list-unordered"></i> Modeller
                 </button>
               </div>
-
               @if (testResults()[p.provider]; as tr) {
-                <div class="test-badge" [class.fail]="!tr.success">
+                <div class="wb-banner" [class.error]="!tr.success">
                   HTTP {{ tr.httpStatusCode }} • {{ tr.latencyMs }} ms • {{ tr.message ?? tr.status }}
                 </div>
               }
@@ -180,155 +169,12 @@ const ORDERED_STAGES: PipelineStageType[] = [
   `,
   styles: [
     `
-      .settings-page {
-        display: flex;
-        flex-direction: column;
-        gap: 1.25rem;
-      }
-      .panel {
-        padding: 1.25rem;
-        border-radius: 14px;
-        background: rgba(15, 23, 42, 0.82);
-        border: 1px solid rgba(148, 163, 184, 0.2);
-      }
-      .header-row {
-        display: flex;
-        flex-wrap: wrap;
-        justify-content: space-between;
-        align-items: flex-start;
-        gap: 0.75rem;
-        margin-bottom: 1rem;
-      }
-      h2,
-      h3 {
-        margin: 0 0 0.35rem;
-      }
-      .subtitle {
-        margin: 0;
-        color: #94a3b8;
-        font-size: 0.9rem;
-      }
-      .preset-row {
-        display: flex;
-        flex-wrap: wrap;
-        gap: 0.5rem;
-      }
-      .origin-box {
-        display: flex;
-        flex-wrap: wrap;
-        align-items: flex-end;
-        gap: 0.85rem;
-      }
-      .origin-box label,
-      .sub-card label {
-        display: flex;
-        flex-direction: column;
-        gap: 0.3rem;
-        font-size: 0.82rem;
-        color: #cbd5e1;
-      }
-      .origin-box input[type='url'],
-      .sub-card input,
-      .sub-card select {
-        padding: 0.48rem 0.65rem;
-        border-radius: 8px;
-        border: 1px solid rgba(148, 163, 184, 0.25);
-        background: #020617;
-        color: #f8fafc;
-        min-width: 220px;
-      }
-      .sub-card input,
-      .sub-card select {
-        min-width: 0;
-        width: 100%;
-        box-sizing: border-box;
-      }
-      .switch-label,
-      .inline-check {
-        flex-direction: row !important;
-        align-items: center;
-        gap: 0.45rem !important;
-        cursor: pointer;
-      }
-      .stages-grid,
-      .providers-grid {
-        margin-top: 0.85rem;
-        display: grid;
-        grid-template-columns: repeat(auto-fill, minmax(290px, 1fr));
-        gap: 0.85rem;
-      }
-      .sub-card {
-        padding: 0.95rem;
-        border-radius: 11px;
-        background: #020617;
-        border: 1px solid rgba(148, 163, 184, 0.2);
-        display: flex;
-        flex-direction: column;
-        gap: 0.6rem;
-      }
-      .sub-head,
-      .provider-actions {
-        display: flex;
-        justify-content: space-between;
-        align-items: center;
-        gap: 0.5rem;
-      }
-      .two-col {
-        display: grid;
-        grid-template-columns: 1fr 1fr;
-        gap: 0.5rem;
-      }
-      .btn-primary {
-        padding: 0.5rem 1rem;
-        border-radius: 8px;
-        border: none;
-        background: #2563eb;
-        color: #fff;
-        font-weight: 600;
-        cursor: pointer;
-      }
-      .btn-secondary {
-        padding: 0.48rem 0.85rem;
-        border-radius: 8px;
-        border: 1px solid rgba(148, 163, 184, 0.35);
-        background: #1e293b;
-        color: #f8fafc;
-        cursor: pointer;
-      }
-      .btn-xs {
-        padding: 0.28rem 0.6rem;
-        border-radius: 6px;
-        border: 1px solid rgba(148, 163, 184, 0.3);
-        background: #1e293b;
-        color: #cbd5e1;
-        font-size: 0.78rem;
-        cursor: pointer;
-      }
-      .masked {
-        color: #38bdf8;
-      }
-      .status-banner {
-        margin-top: 0.85rem;
-        padding: 0.6rem 0.85rem;
-        border-radius: 8px;
-        background: rgba(16, 185, 129, 0.16);
-        color: #6ee7b7;
-      }
-      .status-banner.error {
-        background: rgba(239, 68, 68, 0.18);
-        color: #fca5a5;
-      }
-      .test-badge {
-        padding: 0.4rem 0.55rem;
-        border-radius: 7px;
-        font-size: 0.78rem;
-        background: rgba(16, 185, 129, 0.18);
-        color: #6ee7b7;
-      }
-      .test-badge.fail {
-        background: rgba(239, 68, 68, 0.18);
-        color: #fca5a5;
-      }
+      .preset-row, .origin-box { display: flex; flex-wrap: wrap; align-items: flex-end; gap: 0.65rem; }
+      .switch-label { display: inline-flex; align-items: center; gap: 0.4rem; font-size: 0.82rem; font-weight: 700; cursor: pointer; }
+      .dock-grid-3 { display: grid; grid-template-columns: repeat(auto-fill, minmax(290px, 1fr)); border-top: 2px solid var(--wb-border); border-left: 2px solid var(--wb-border); }
+      .grid-cell { padding: 0.85rem; background: #ffffff; border-right: 2px solid var(--wb-border); border-bottom: 2px solid var(--wb-border); display: flex; flex-direction: column; gap: 0.55rem; }
+      .cell-head { display: flex; justify-content: space-between; align-items: center; gap: 0.5rem; }
+      .two-col { display: grid; grid-template-columns: 1fr 1fr; gap: 0.5rem; }
     `,
   ],
 })
@@ -364,7 +210,6 @@ export class SettingsComponent implements OnInit {
     try {
       const dto = await firstValueFrom(this.settingsService.getAiSettings());
       this.allowFallback = dto.allowFallbackToSecondaryProvider;
-
       const providerList: EditableProvider[] = Object.values(dto.providers).map((p) => ({
         provider: p.provider,
         baseUrl: p.baseUrl,
@@ -376,7 +221,6 @@ export class SettingsComponent implements OnInit {
       }));
       this.providers.set(providerList);
       this.providerNames.set(providerList.map((p) => p.provider));
-
       const orderedStages = ORDERED_STAGES.map((stageKey) => dto.stages[stageKey]).filter(
         (s): s is StageModelAssignmentDto => Boolean(s)
       );
@@ -442,7 +286,6 @@ export class SettingsComponent implements OnInit {
     this.isSaving.set(true);
     this.statusMessage.set(null);
     this.isError.set(false);
-
     const providersMap: Record<string, ProviderEndpointUpdateDto> = {};
     for (const p of this.providers()) {
       providersMap[p.provider] = {
@@ -453,12 +296,8 @@ export class SettingsComponent implements OnInit {
         isEnabled: p.isEnabled,
       };
     }
-
     const stagesMap: Partial<Record<PipelineStageType, StageModelAssignmentDto>> = {};
-    for (const s of this.stages()) {
-      stagesMap[s.stage] = { ...s };
-    }
-
+    for (const s of this.stages()) stagesMap[s.stage] = { ...s };
     try {
       await firstValueFrom(
         this.settingsService.updateAiSettings({

@@ -1,6 +1,7 @@
 import { CommonModule, DatePipe } from '@angular/common';
 import { Component, OnInit, inject, signal } from '@angular/core';
 import { FormsModule } from '@angular/forms';
+import { RouterLink } from '@angular/router';
 import { firstValueFrom } from 'rxjs';
 import { DownloadQueueItemDto, TranslationJobDto } from '../../core/models/wbtoon.models';
 import { GlossaryQueueService } from '../../core/services/glossary-queue.service';
@@ -8,70 +9,80 @@ import { GlossaryQueueService } from '../../core/services/glossary-queue.service
 @Component({
   selector: 'app-queue',
   standalone: true,
-  imports: [CommonModule, FormsModule, DatePipe],
+  imports: [CommonModule, FormsModule, DatePipe, RouterLink],
   template: `
-    <div class="queue-page">
-      <section class="panel">
-        <div class="header-row">
-          <div>
-            <h2>Toplu Bölüm Kuyruğu &amp; Heartbeat İzleme</h2>
-            <p class="subtitle">
-              15 saniyelik Heartbeat durumu, Zombi iş kurtarma ve çoklu bölüm indirme sırasını (Duraklat / Devam / Yeniden Dene) yönetin.
-            </p>
-          </div>
-          <div class="btn-group">
-            <button type="button" class="btn-secondary" (click)="recoverZombies()">Zombi İşleri Kurtar</button>
-            <button type="button" class="btn-primary" (click)="refreshAll()">Yenile</button>
-          </div>
+    <div class="wb-dock-stack">
+      <div class="wb-pane-header">
+        <div>
+          <h2><i class="ri-list-check-3"></i> TOPLU BÖLÜM KUYRUĞU &amp; HEARTBEAT İZLEME</h2>
+          <p class="wb-sub">Masaüstü İstasyon: 15 sn Heartbeat durumu, Zombi iş kurtarma ve çoklu bölüm indirme sırası.</p>
         </div>
+        <div class="btn-group">
+          <a routerLink="/browser" class="wb-btn-secondary" data-tip="Tarayıcı & Yakalama Ekranına Dön">
+            <i class="ri-arrow-left-line"></i> Tarayıcı
+          </a>
+          <button type="button" class="wb-btn-secondary" (click)="recoverZombies()" data-tip="Askıda Kalan İşleri Sıfırla">
+            <i class="ri-first-aid-kit-line"></i> Zombi Kurtar
+          </button>
+          <button type="button" class="wb-icon-sq" (click)="refreshAll()" data-tip="Tümünü Yenile">
+            <i class="ri-refresh-line"></i>
+          </button>
+        </div>
+      </div>
 
+      <section class="wb-pane">
         <div class="enqueue-form">
           <input type="text" [(ngModel)]="seriesTitle" placeholder="Seri Adı" />
-          <input type="number" [(ngModel)]="chapterStart" min="1" placeholder="Bölüm Başlangıç" />
-          <input type="number" [(ngModel)]="chapterCount" min="1" max="50" placeholder="Bölüm Adedi" />
+          <input type="number" [(ngModel)]="chapterStart" min="1" placeholder="Başlangıç" />
+          <input type="number" [(ngModel)]="chapterCount" min="1" max="50" placeholder="Adet" />
           <input type="url" [(ngModel)]="sourceUrl" placeholder="Kaynak URL (Opsiyonel)" />
-          <button type="button" class="btn-primary" (click)="enqueueBatch()">Kuyruğa Ekle</button>
+          <button type="button" class="wb-btn-primary" (click)="enqueueBatch()">
+            <i class="ri-play-list-add-line"></i> Kuyruğa Ekle
+          </button>
         </div>
-
         @if (statusMessage(); as msg) {
-          <div class="status-banner">{{ msg }}</div>
+          <div class="wb-banner" style="margin-top: 0.75rem">{{ msg }}</div>
         }
       </section>
 
-      <section class="panel">
-        <h3>Çeviri İşleri &amp; Heartbeat ({{ jobs().length }})</h3>
-        <div class="table-wrap">
-          <table>
+      <div class="wb-pane-header">
+        <h3><i class="ri-pulse-line"></i> ÇEVİRİ İŞLERİ &amp; HEARTBEAT ({{ jobs().length }})</h3>
+      </div>
+      <section class="wb-pane">
+        <div class="wb-table-wrap">
+          <table class="wb-table">
             <thead>
               <tr>
                 <th>Seri / Bölüm</th>
                 <th>Durum</th>
                 <th>İlerleme</th>
                 <th>Son Heartbeat</th>
-                <th>Yeniden</th>
+                <th>Retry</th>
               </tr>
             </thead>
             <tbody>
               @for (j of jobs(); track j.id) {
                 <tr>
                   <td><strong>{{ j.seriesTitle }}</strong> — Böl. {{ j.chapterNumber }}</td>
-                  <td><span class="pill" [class.ok]="j.status === 'Completed'">{{ j.status }}</span></td>
+                  <td><span class="wb-tag" [class.live]="j.status === 'Completed'">{{ j.status }}</span></td>
                   <td>%{{ j.progressPercent }} • {{ j.currentStageMessage ?? '-' }}</td>
                   <td>{{ (j.lastHeartbeatAt ?? j.createdAt) | date: 'short' }}</td>
                   <td>{{ j.retryCount }}</td>
                 </tr>
               } @empty {
-                <tr><td colspan="5" class="muted">Kayıtlı çeviri işi yok.</td></tr>
+                <tr><td colspan="5" class="wb-sub">Kayıtlı çeviri işi yok.</td></tr>
               }
             </tbody>
           </table>
         </div>
       </section>
 
-      <section class="panel">
-        <h3>İndirme Kuyruğu ({{ queue().length }})</h3>
-        <div class="table-wrap">
-          <table>
+      <div class="wb-pane-header">
+        <h3><i class="ri-download-cloud-2-line"></i> İNDİRME KUYRUĞU ({{ queue().length }})</h3>
+      </div>
+      <section class="wb-pane">
+        <div class="wb-table-wrap">
+          <table class="wb-table">
             <thead>
               <tr>
                 <th>Seri / Bölüm</th>
@@ -86,19 +97,19 @@ import { GlossaryQueueService } from '../../core/services/glossary-queue.service
                 <tr>
                   <td><strong>{{ q.seriesTitle }}</strong> — Böl. {{ q.chapterNumber }}</td>
                   <td>{{ q.captureMode }}</td>
-                  <td><span class="pill">{{ q.status }}</span></td>
+                  <td><span class="wb-tag">{{ q.status }}</span></td>
                   <td>{{ q.retryCount }} retry {{ q.lastError ? '• ' + q.lastError : '' }}</td>
                   <td class="ctrl-cell">
                     @if (!q.isPaused) {
-                      <button type="button" class="btn-xs" (click)="pause(q.id)">Duraklat</button>
+                      <button type="button" class="wb-icon-sq" (click)="pause(q.id)" data-tip="Duraklat"><i class="ri-pause-line"></i></button>
                     } @else {
-                      <button type="button" class="btn-xs ok" (click)="resume(q.id)">Devam Et</button>
+                      <button type="button" class="wb-icon-sq active" (click)="resume(q.id)" data-tip="Devam Et"><i class="ri-play-line"></i></button>
                     }
-                    <button type="button" class="btn-xs" (click)="retry(q.id)">Tekrar</button>
+                    <button type="button" class="wb-icon-sq" (click)="retry(q.id)" data-tip="Tekrar Dene"><i class="ri-restart-line"></i></button>
                   </td>
                 </tr>
               } @empty {
-                <tr><td colspan="5" class="muted">İndirme kuyruğu boş.</td></tr>
+                <tr><td colspan="5" class="wb-sub">İndirme kuyruğu boş.</td></tr>
               }
             </tbody>
           </table>
@@ -108,23 +119,7 @@ import { GlossaryQueueService } from '../../core/services/glossary-queue.service
   `,
   styles: [
     `
-      .queue-page { display: flex; flex-direction: column; gap: 1.25rem; }
-      .panel { padding: 1.25rem; border-radius: 14px; background: rgba(15, 23, 42, 0.82); border: 1px solid rgba(148, 163, 184, 0.2); }
-      .header-row { display: flex; flex-wrap: wrap; justify-content: space-between; align-items: flex-start; gap: 0.75rem; margin-bottom: 1rem; }
-      h2, h3 { margin: 0 0 0.25rem; }
-      .subtitle, .muted { margin: 0; color: #94a3b8; font-size: 0.88rem; }
       .btn-group, .enqueue-form, .ctrl-cell { display: flex; flex-wrap: wrap; gap: 0.5rem; align-items: center; }
-      .enqueue-form input { padding: 0.48rem 0.65rem; border-radius: 8px; border: 1px solid rgba(148, 163, 184, 0.25); background: #020617; color: #f8fafc; }
-      .btn-primary { padding: 0.5rem 1rem; border-radius: 8px; border: none; background: #2563eb; color: #fff; font-weight: 600; cursor: pointer; }
-      .btn-secondary { padding: 0.48rem 0.85rem; border-radius: 8px; border: 1px solid rgba(148, 163, 184, 0.35); background: #1e293b; color: #f8fafc; cursor: pointer; }
-      .btn-xs { padding: 0.25rem 0.55rem; border-radius: 6px; border: 1px solid rgba(148, 163, 184, 0.3); background: #1e293b; color: #e2e8f0; cursor: pointer; font-size: 0.78rem; }
-      .btn-xs.ok { border-color: rgba(16, 185, 129, 0.4); color: #6ee7b7; }
-      .table-wrap { margin-top: 0.85rem; overflow-x: auto; }
-      table { width: 100%; border-collapse: collapse; font-size: 0.85rem; }
-      th, td { text-align: left; padding: 0.55rem; border-bottom: 1px solid rgba(148, 163, 184, 0.15); }
-      .pill { padding: 0.2rem 0.5rem; border-radius: 6px; background: #1e293b; color: #cbd5e1; font-size: 0.76rem; }
-      .pill.ok { background: rgba(16, 185, 129, 0.2); color: #6ee7b7; }
-      .status-banner { margin-top: 0.85rem; padding: 0.55rem 0.85rem; border-radius: 8px; background: rgba(56, 189, 248, 0.16); color: #7dd3fc; }
     `,
   ],
 })
