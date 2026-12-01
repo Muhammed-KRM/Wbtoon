@@ -37,17 +37,19 @@ import { WebtoonViewerComponent } from './webtoon-viewer.component';
         <div class="wb-pane-header">
           <div>
             <h2><i class="ri-translate-2"></i> WEBTOON SAYFA ÇEVİRİ STÜDYOSU</h2>
-            <p class="wb-sub">1) Görselleri seç ve kaynak dili işaretle → 2) Türkçeye Çevir butonuna bas.</p>
+            <p class="wb-sub">1) Çizgi romanın dilini seç ve görselleri ekle → 2) Türkçeye Çevir ve Oku butonuna bas.</p>
           </div>
-          <span class="wb-tag" [class.live]="signalr.connectionState() === 'connected'">
-            <i class="ri-broadcast-line"></i> SignalR: {{ signalr.connectionState() }}
-          </span>
+          @if (signalr.connectionState() === 'connected') {
+            <span class="wb-tag live">
+              <i class="ri-broadcast-line"></i> Canlı Akış Aktif
+            </span>
+          }
         </div>
 
         <section class="wb-pane">
-          <!-- QUICK SOURCE LANGUAGE CHIPS + DROP ZONE -->
+          <!-- QUICK SOURCE LANGUAGE CHIPS + OPTIONAL SETTINGS -->
           <div class="lang-quick-row">
-            <span class="wb-sub"><strong>KAYNAK DİL:</strong></span>
+            <span class="wb-sub"><strong>ADIM 1 — KAYNAK DİL:</strong></span>
             @for (opt of langOptions; track opt.code) {
               <button
                 type="button"
@@ -65,10 +67,10 @@ import { WebtoonViewerComponent } from './webtoon-viewer.component';
               class="wb-btn-secondary"
               style="margin-left: auto"
               (click)="showAdvanced.set(!showAdvanced())"
-              data-tip="Seri Adı, Bölüm No ve Kalite Profilini Göster/Gizle"
+              data-tip="İsteğe Bağlı Seri Adı, Bölüm No ve Kalite Ayarı"
             >
               <i [class]="showAdvanced() ? 'ri-arrow-up-s-line' : 'ri-settings-4-line'"></i>
-              Bölüm Bilgisi &amp; Kalite ({{ profile }})
+              Ek Seçenekler ({{ profile === 'StudioQuality' ? 'Yüksek Kalite' : 'Hızlı' }})
             </button>
           </div>
 
@@ -100,7 +102,7 @@ import { WebtoonViewerComponent } from './webtoon-viewer.component';
           }
 
           <div
-            class="drop-box"
+            class="wb-drop-zone"
             [class.dragging]="isDragging()"
             (dragover)="onDragOver($event)"
             (dragleave)="isDragging.set(false)"
@@ -115,7 +117,7 @@ import { WebtoonViewerComponent } from './webtoon-viewer.component';
               (change)="onFileSelected($event)"
             />
             <i class="ri-image-add-line drop-icon"></i>
-            <p class="drop-title">PNG, JPG veya WEBP webtoon sayfalarını buraya bırak veya seç</p>
+            <p class="drop-title">ADIM 2 — PNG, JPG veya WEBP webtoon sayfalarını buraya bırak veya seç</p>
             <button type="button" class="wb-btn-secondary" (click)="fileInput.click()">
               <i class="ri-folder-open-line"></i> Dosya Seç ({{ selectedFiles().length }} seçili)
             </button>
@@ -137,7 +139,7 @@ import { WebtoonViewerComponent } from './webtoon-viewer.component';
               (click)="startTranslation()"
             >
               <i class="ri-play-fill"></i>
-              {{ isTranslating() ? 'Çevriliyor...' : 'Türkçeye Çevir ve Render Et' }}
+              {{ isTranslating() ? 'Çevriliyor...' : 'Türkçeye Çevir ve Okumaya Başla' }}
             </button>
 
             @if (errorMessage(); as err) {
@@ -171,8 +173,8 @@ import { WebtoonViewerComponent } from './webtoon-viewer.component';
               <i class="ri-arrow-left-line"></i> Yeni Dosya Çevir
             </button>
             <span class="wb-tag live">{{ result()!.status }}</span>
-            <span class="wb-tag">{{ result()!.cacheHit ? 'SHA-256 Önbellek' : 'Taze AI Çeviri' }}</span>
-            <span class="wb-tag">{{ result()!.modelUsed ?? 'AI' }} • {{ result()!.pages.length }} sayfa</span>
+            <span class="wb-tag">{{ result()!.cacheHit ? 'Önbellekten' : 'Yeni Çeviri' }}</span>
+            <span class="wb-tag">{{ result()!.pages.length }} sayfa</span>
           </div>
           <a
             [routerLink]="['/diagnostics']"
@@ -180,7 +182,7 @@ import { WebtoonViewerComponent } from './webtoon-viewer.component';
             class="wb-btn-secondary"
             data-tip="Bu Çevirinin DB Trace Kaydını İncele"
           >
-            <i class="ri-terminal-box-line"></i> DB Trace ({{ result()!.traceId.slice(0, 8) }})
+            <i class="ri-terminal-box-line"></i> Teknik Trace
           </a>
         </div>
 
@@ -192,15 +194,13 @@ import { WebtoonViewerComponent } from './webtoon-viewer.component';
     `
       .lang-quick-row { display: flex; flex-wrap: wrap; align-items: center; gap: 0.45rem; margin-bottom: 0.9rem; }
       .adv-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(175px, 1fr)); gap: 0.75rem; padding: 0.85rem; margin-bottom: 0.9rem; background: var(--wb-bg-60); border: 2px solid var(--wb-border); }
-      .drop-box { border: 2px dashed var(--wb-border); background: #ffffff; padding: 1.4rem 1rem; text-align: center; margin-bottom: 1rem; }
-      .drop-box.dragging { background: #fef3c7; border-color: var(--wb-accent-10); }
-      .drop-icon { font-size: 2rem; display: block; margin-bottom: 0.35rem; }
+      .drop-icon { font-size: 2rem; display: block; margin-bottom: 0.35rem; color: var(--wb-accent-10); }
       .drop-title { margin: 0 0 0.7rem; font-size: 0.9rem; font-weight: 700; }
       .file-chips { display: flex; flex-wrap: wrap; justify-content: center; gap: 0.4rem; margin-top: 0.85rem; }
       .cta-row { display: flex; flex-wrap: wrap; align-items: center; gap: 0.85rem; }
       .progress-panel { margin-top: 1rem; padding: 0.8rem; border: 2px solid var(--wb-border); background: var(--wb-subbar-30); }
       .progress-meta { display: flex; justify-content: space-between; font-family: var(--wb-font-mono); font-size: 0.82rem; margin-bottom: 0.35rem; }
-      .progress-track { height: 12px; border: 2px solid var(--wb-border); background: #ffffff; margin-bottom: 0.35rem; }
+      .progress-track { height: 12px; border: 2px solid var(--wb-border); background: var(--wb-input-bg); margin-bottom: 0.35rem; }
       .progress-fill { height: 100%; background: var(--wb-accent-10); transition: width 180ms linear; }
       .result-bar-left { display: flex; flex-wrap: wrap; align-items: center; gap: 0.5rem; }
     `,
@@ -223,7 +223,7 @@ export class TranslateStudioComponent {
     { code: 'auto', label: 'Otomatik', tip: 'Dili OCR ile belirle' },
   ];
 
-  readonly showAdvanced = signal(typeof window === 'undefined' ? true : window.innerWidth >= 768);
+  readonly showAdvanced = signal(false);
   readonly selectedFiles = signal<File[]>([]);
   readonly isDragging = signal(false);
   readonly isTranslating = signal(false);

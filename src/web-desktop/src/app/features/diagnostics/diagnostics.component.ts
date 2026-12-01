@@ -160,8 +160,8 @@ Ret: {{ s.returnSummaryJson }}</pre>
       h4 { margin: 0.85rem 0 0.45rem; font-family: var(--wb-font-mono); font-size: 0.82rem; }
       .mini-pre { margin: 0.4rem 0 0; padding: 0.5rem; border: 1px solid var(--wb-border); background: var(--wb-bg-60); font-size: 0.74rem; white-space: pre-wrap; word-break: break-word; }
       .split-tables { display: grid; grid-template-columns: repeat(auto-fit, minmax(290px, 1fr)); gap: 1rem; margin-top: 0.75rem; }
-      .metric-row { display: flex; justify-content: space-between; padding: 0.45rem 0.6rem; border: 1px solid var(--wb-border); background: #ffffff; margin-bottom: 0.35rem; font-size: 0.82rem; }
-      .ex-box { padding: 0.75rem; border: 2px solid var(--wb-danger-bg); background: #ffffff; margin-bottom: 0.6rem; }
+      .metric-row { display: flex; justify-content: space-between; padding: 0.45rem 0.6rem; border: 1px solid var(--wb-border); background: var(--wb-elevated-60); margin-bottom: 0.35rem; font-size: 0.82rem; }
+      .ex-box { padding: 0.75rem; border: 2px solid var(--wb-danger-bg); background: var(--wb-elevated-60); margin-bottom: 0.6rem; }
       .ex-box summary { display: flex; flex-wrap: wrap; gap: 0.6rem; cursor: pointer; }
     `,
   ],

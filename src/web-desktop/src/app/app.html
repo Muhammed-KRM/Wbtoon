@@ -17,7 +17,7 @@
         <span class="btn-word">GERİ</span>
       </button>
 
-      <a routerLink="/home" class="brand-stamp" (click)="mobileToolsOpen.set(false)">
+      <a routerLink="/home" class="brand-stamp" (click)="closeTools()">
         <span class="stamp-box">WB</span>
         <div>
           <h1>{{ title() }}</h1>
@@ -28,6 +28,20 @@
 
     <div class="topbar-right">
       <span class="ergo-stamp">{{ navFlow.currentMeta().ergonomics }}</span>
+
+      <button
+        type="button"
+        class="theme-sq-btn"
+        (click)="themeService.toggleTheme()"
+        [attr.data-tip]="themeService.theme() === 'dark' ? 'Açık Manga Kağıdı Temasına Geç' : 'Koyu Retro Temasına Geç'"
+        data-tip-pos="bottom"
+        aria-label="Tema Değiştir"
+        (mouseenter)="navFlow.setHint('Koyu Retro (Sumi) ve Açık Manga Kağıdı temaları arasında geçiş yapar.')"
+        (mouseleave)="navFlow.resetHint()"
+      >
+        <i [class]="themeService.theme() === 'dark' ? 'ri-sun-line' : 'ri-moon-line'"></i>
+        <span>{{ themeService.theme() === 'dark' ? 'KAĞIT' : 'KOYU' }}</span>
+      </button>
 
       <button
         type="button"
@@ -51,60 +65,86 @@
     </div>
   </header>
 
-  <!-- MIDDLE WORKSTATION: LEFT SQUARE ICON RAIL + ZERO-ISLAND CONTENT -->
+  <!-- MIDDLE WORKSTATION: 2-ZONE SQUARE ICON RAIL + ZERO-ISLAND CONTENT -->
   <div class="workspace-frame">
     <nav class="icon-rail" aria-label="Ana menü">
-      @for (item of navItems; track item.route) {
+      <span class="rail-zone-title">İŞLEM</span>
+
+      @for (item of primaryNavItems; track item.route) {
         <a
           [routerLink]="item.route"
           routerLinkActive="active"
           class="rail-cell"
-          [class.desktop-only]="!item.mobilePrimary"
           [attr.data-tip]="item.tip"
           data-tip-pos="right"
           [attr.aria-label]="item.label"
           (mouseenter)="navFlow.setHint(item.tip)"
           (mouseleave)="navFlow.resetHint()"
-          (click)="mobileToolsOpen.set(false)"
+          (click)="closeTools()"
         >
           <i [class]="item.iconClass"></i>
+          <span class="rail-tag">{{ item.shortTag }}</span>
           <span class="sr-only">{{ item.label }}</span>
         </a>
       }
 
-      <button
-        type="button"
-        class="rail-cell mobile-more-btn"
-        [class.active]="mobileToolsOpen()"
-        (click)="mobileToolsOpen.set(!mobileToolsOpen())"
-        data-tip="Stüdyo & Ayar Araçları"
-        aria-label="Diğer Araçlar"
-      >
-        <i class="ri-apps-2-line"></i>
-        <span class="sr-only">Araçlar</span>
-      </button>
+      <div class="rail-tools-zone">
+        <button
+          type="button"
+          class="rail-cell rail-tools-toggle"
+          [class.active]="showToolsMenu()"
+          (click)="toggleTools()"
+          data-tip="İleri Araçlar: Sözlük, Kuyruk, AI Ayarları, DB Log"
+          data-tip-pos="right"
+          aria-label="Gelişmiş Araçlar"
+          (mouseenter)="navFlow.setHint('Sözlük, Kuyruk, AI Ayarları ve DB Log araçlarını açar/kapatır.')"
+          (mouseleave)="navFlow.resetHint()"
+        >
+          <i class="ri-tools-line"></i>
+          <span class="rail-tag">ARAÇ</span>
+        </button>
+
+        @if (showToolsMenu()) {
+          <div class="rail-tools-stack">
+            @for (tool of toolNavItems; track tool.route) {
+              <a
+                [routerLink]="tool.route"
+                routerLinkActive="active"
+                class="rail-cell tool-cell"
+                [attr.data-tip]="tool.tip"
+                data-tip-pos="right"
+                [attr.aria-label]="tool.label"
+                (mouseenter)="navFlow.setHint(tool.tip)"
+                (mouseleave)="navFlow.resetHint()"
+              >
+                <i [class]="tool.iconClass"></i>
+                <span class="rail-tag">{{ tool.shortTag }}</span>
+                <span class="sr-only">{{ tool.label }}</span>
+              </a>
+            }
+          </div>
+        }
+      </div>
     </nav>
 
     <main class="dock-content">
-      @if (mobileToolsOpen()) {
+      @if (toolsOpen()) {
         <div class="mobile-tools-drawer">
           <div class="wb-pane-header">
-            <h3>MASAÜSTÜ &amp; STÜDYO ARAÇLARI</h3>
-            <button type="button" class="wb-btn-secondary" (click)="mobileToolsOpen.set(false)">✕ Kapat</button>
+            <h3><i class="ri-tools-line"></i> MASAÜSTÜ &amp; STÜDYO ARAÇLARI</h3>
+            <button type="button" class="wb-btn-secondary" (click)="closeTools()">✕ Kapat</button>
           </div>
           <div class="mobile-tools-grid">
-            @for (item of navItems; track item.route) {
-              @if (!item.mobilePrimary) {
-                <a
-                  [routerLink]="item.route"
-                  routerLinkActive="active"
-                  class="tool-grid-cell"
-                  (click)="mobileToolsOpen.set(false)"
-                >
-                  <i [class]="item.iconClass"></i>
-                  <span>{{ item.label }}</span>
-                </a>
-              }
+            @for (item of toolNavItems; track item.route) {
+              <a
+                [routerLink]="item.route"
+                routerLinkActive="active"
+                class="tool-grid-cell"
+                (click)="closeTools()"
+              >
+                <i [class]="item.iconClass"></i>
+                <span>{{ item.label }}</span>
+              </a>
             }
           </div>
         </div>
@@ -117,6 +157,6 @@
   <!-- BOTTOM RETRO WORKSTATION STATUS BAR -->
   <footer class="retro-statusbar">
     <span><strong>KOMUT:</strong> {{ navFlow.hoveredHint() }}</span>
-    <span class="status-right">60-30-10 RETRO GRID // SHARP 0PX</span>
+    <span class="status-right">60-30-10 RETRO {{ themeService.theme() === 'dark' ? 'KOYU' : 'KAĞIT' }} // SHARP 0PX</span>
   </footer>
 </div>

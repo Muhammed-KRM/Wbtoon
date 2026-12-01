@@ -171,8 +171,8 @@ export type ReaderViewMode = 'translated' | 'original' | 'split';
       .inspector-dock { position: sticky; top: 106px; background: var(--wb-surface-60); border-left: 2px solid var(--wb-border); border-bottom: 2px solid var(--wb-border); }
       .inspector-body { padding: 0.9rem; display: flex; flex-direction: column; gap: 0.75rem; }
       .field-lbl { display: block; font-family: var(--wb-font-mono); font-size: 0.72rem; font-weight: 700; color: var(--wb-ink-muted); margin-bottom: 0.25rem; }
-      .mono-box { margin: 0; padding: 0.55rem; border: 2px solid var(--wb-border); background: #ffffff; font-size: 0.85rem; line-height: 1.4; }
-      .tr-box { background: #fffbeb; border-color: var(--wb-accent-10); font-weight: 700; }
+      .mono-box { margin: 0; padding: 0.55rem; border: 2px solid var(--wb-border); background: var(--wb-elevated-60); font-size: 0.85rem; line-height: 1.4; }
+      .tr-box { background: var(--wb-tr-highlight); border-color: var(--wb-accent-10); font-weight: 700; }
       .meta-grid { display: flex; flex-wrap: wrap; gap: 0.35rem; }
       .swatch { display: inline-block; width: 10px; height: 10px; border: 1px solid #141413; }
       @media (max-width: 960px) { .viewer-grid.has-inspector { grid-template-columns: 1fr; } .inspector-dock { position: static; border-left: none; border-top: 2px solid var(--wb-border); } }

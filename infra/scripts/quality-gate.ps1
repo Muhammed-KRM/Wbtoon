@@ -40,7 +40,23 @@ try {
     }
 
     if (-not $SkipUi -and (Test-Path "src\web-desktop\package.json")) {
-        Write-Host "=== [4/6] Angular 22.3 Web UI Test & Build ==="
+        Write-Host "=== [4/6] RemixIcon Audit, Angular 22.3 Test & Build ==="
+        $remixCss = "src\web-desktop\node_modules\remixicon\fonts\remixicon.css"
+        if (Test-Path $remixCss) {
+            $cssRaw = Get-Content $remixCss -Raw
+            $validIcons = [System.Collections.Generic.HashSet[string]]::new()
+            foreach ($m in [regex]::Matches($cssRaw, '\.(ri-[a-z0-9-]+):before')) { [void]$validIcons.Add($m.Groups[1].Value) }
+            $uiFiles = Get-ChildItem "src\web-desktop\src" -Recurse -Include *.ts,*.html | Where-Object { $_.Name -notlike '*.spec.ts' }
+            foreach ($f in $uiFiles) {
+                $txt = Get-Content $f.FullName -Raw
+                foreach ($m in [regex]::Matches($txt, 'ri-[a-z0-9-]+')) {
+                    $cls = $m.Value
+                    if ($cls -in @('ri-lg','ri-xl','ri-xxs','ri-xs','ri-sm','ri-1x','ri-2x','ri-3x','ri-fw','ri-spin')) { continue }
+                    if (-not $validIcons.Contains($cls)) { throw "Gecersiz RemixIcon sinifi '$cls' ($($f.FullName))" }
+                }
+            }
+            Write-Host "RemixIcon dogrulamasi PASS ($($validIcons.Count) ikon glifi mevcut)."
+        }
         Push-Location "src\web-desktop"
         try {
             cmd.exe /c "npm test -- --watch=false"

@@ -1,4 +1,4 @@
-/// Wbtoon Flutter mobile entry point with 60-30-10 Retro-Webtoon sharp theme & global error guard.
+/// Wbtoon Flutter mobile entry point with 60-30-10 Retro-Webtoon sharp Dark & Paper themes.
 library;
 
 import 'dart:async';
@@ -15,6 +15,8 @@ import 'features/glossary/mobile_glossary_screen.dart';
 import 'features/library/mobile_library_screen.dart';
 import 'features/reader/webtoon_reader_screen.dart';
 import 'features/settings/mobile_settings_screen.dart';
+
+final mobileThemeModeNotifier = ValueNotifier<ThemeMode>(ThemeMode.dark);
 
 Future<void> main() async {
   WidgetsFlutterBinding.ensureInitialized();
@@ -62,79 +64,118 @@ Future<void> main() async {
 class WbtoonMobileApp extends StatelessWidget {
   const WbtoonMobileApp({super.key});
 
+  // 60-30-10 Light Paper Palette
   static const _paper60 = Color(0xFFEFECE4);
-  static const _surface60 = Color(0xFFF7F4EC);
-  static const _ink = Color(0xFF141413);
+  static const _surfaceLight = Color(0xFFF7F4EC);
+  static const _inkLight = Color(0xFF141413);
   static const _chrome30 = Color(0xFF181816);
-  static const _stone30 = Color(0xFFE2DDD2);
-  static const _vermilion10 = Color(0xFFD9381E);
+  static const _stoneLight = Color(0xFFE2DDD2);
+  static const _vermilionLight = Color(0xFFD9381E);
+
+  // 60-30-10 Retro Dark Sumi Palette
+  static const _obsidian60 = Color(0xFF121210);
+  static const _surfaceDark = Color(0xFF1A1917);
+  static const _inkDark = Color(0xFFF0ECE1);
+  static const _chromeDark = Color(0xFF0B0B0A);
+  static const _stoneDark = Color(0xFF252420);
+  static const _borderDark = Color(0xFF524E46);
+  static const _vermilionDark = Color(0xFFE04328);
+
+  static ThemeData _buildRetroTheme({required bool isDark}) {
+    final bg60 = isDark ? _obsidian60 : _paper60;
+    final surf60 = isDark ? _surfaceDark : _surfaceLight;
+    final ink = isDark ? _inkDark : _inkLight;
+    final chrome30 = isDark ? _chromeDark : _chrome30;
+    final stone30 = isDark ? _stoneDark : _stoneLight;
+    final borderCol = isDark ? _borderDark : _inkLight;
+    final accent10 = isDark ? _vermilionDark : _vermilionLight;
+    final inputFill = isDark ? const Color(0xFF10100E) : Colors.white;
+
+    final baseTheme = ThemeData(
+      useMaterial3: true,
+      brightness: isDark ? Brightness.dark : Brightness.light,
+      scaffoldBackgroundColor: bg60,
+      colorScheme: isDark
+          ? ColorScheme.dark(
+              primary: accent10,
+              onPrimary: Colors.white,
+              secondary: stone30,
+              onSecondary: ink,
+              surface: surf60,
+              onSurface: ink,
+            )
+          : ColorScheme.light(
+              primary: accent10,
+              onPrimary: Colors.white,
+              secondary: chrome30,
+              onSecondary: surf60,
+              surface: surf60,
+              onSurface: ink,
+            ),
+    );
+
+    final sharpBorder = BorderSide(color: borderCol, width: 2);
+    final zeroShape = RoundedRectangleBorder(borderRadius: BorderRadius.zero, side: sharpBorder);
+
+    return baseTheme.copyWith(
+      appBarTheme: AppBarTheme(
+        backgroundColor: chrome30,
+        foregroundColor: _inkDark,
+        elevation: 0,
+        shape: Border(bottom: sharpBorder),
+      ),
+      cardTheme: CardThemeData(
+        color: surf60,
+        elevation: 0,
+        margin: const EdgeInsets.symmetric(vertical: 4),
+        shape: zeroShape,
+      ),
+      inputDecorationTheme: InputDecorationTheme(
+        filled: true,
+        fillColor: inputFill,
+        border: OutlineInputBorder(borderRadius: BorderRadius.zero, borderSide: sharpBorder),
+        enabledBorder: OutlineInputBorder(borderRadius: BorderRadius.zero, borderSide: sharpBorder),
+        focusedBorder: OutlineInputBorder(
+          borderRadius: BorderRadius.zero,
+          borderSide: BorderSide(color: accent10, width: 2),
+        ),
+      ),
+      filledButtonTheme: FilledButtonThemeData(
+        style: FilledButton.styleFrom(
+          backgroundColor: accent10,
+          foregroundColor: Colors.white,
+          shape: zeroShape,
+        ),
+      ),
+      outlinedButtonTheme: OutlinedButtonThemeData(
+        style: OutlinedButton.styleFrom(
+          backgroundColor: stone30,
+          foregroundColor: ink,
+          shape: zeroShape,
+        ),
+      ),
+      navigationBarTheme: NavigationBarThemeData(
+        backgroundColor: stone30,
+        indicatorColor: accent10,
+        indicatorShape: const RoundedRectangleBorder(borderRadius: BorderRadius.zero),
+      ),
+    );
+  }
 
   @override
   Widget build(BuildContext context) {
-    final baseTheme = ThemeData(
-      useMaterial3: true,
-      brightness: Brightness.light,
-      scaffoldBackgroundColor: _paper60,
-      colorScheme: const ColorScheme.light(
-        primary: _vermilion10,
-        onPrimary: Colors.white,
-        secondary: _chrome30,
-        onSecondary: _surface60,
-        surface: _surface60,
-        onSurface: _ink,
-      ),
-    );
-
-    const sharpBorder = BorderSide(color: _ink, width: 2);
-    const zeroShape = RoundedRectangleBorder(borderRadius: BorderRadius.zero, side: sharpBorder);
-
-    return MaterialApp(
-      title: 'Wbtoon Studio',
-      debugShowCheckedModeBanner: false,
-      theme: baseTheme.copyWith(
-        appBarTheme: const AppBarTheme(
-          backgroundColor: _chrome30,
-          foregroundColor: _surface60,
-          elevation: 0,
-          shape: Border(bottom: sharpBorder),
-        ),
-        cardTheme: const CardThemeData(
-          color: _surface60,
-          elevation: 0,
-          margin: EdgeInsets.symmetric(vertical: 4),
-          shape: zeroShape,
-        ),
-        inputDecorationTheme: const InputDecorationTheme(
-          filled: true,
-          fillColor: Colors.white,
-          border: OutlineInputBorder(borderRadius: BorderRadius.zero, borderSide: sharpBorder),
-          enabledBorder: OutlineInputBorder(borderRadius: BorderRadius.zero, borderSide: sharpBorder),
-          focusedBorder: OutlineInputBorder(
-            borderRadius: BorderRadius.zero,
-            borderSide: BorderSide(color: _vermilion10, width: 2),
-          ),
-        ),
-        filledButtonTheme: FilledButtonThemeData(
-          style: FilledButton.styleFrom(
-            backgroundColor: _vermilion10,
-            foregroundColor: Colors.white,
-            shape: zeroShape,
-          ),
-        ),
-        outlinedButtonTheme: OutlinedButtonThemeData(
-          style: OutlinedButton.styleFrom(
-            backgroundColor: _stone30,
-            foregroundColor: _ink,
-            shape: zeroShape,
-          ),
-        ),
-        navigationBarTheme: const NavigationBarThemeData(
-          backgroundColor: _stone30,
-          indicatorColor: _vermilion10,
-          indicatorShape: RoundedRectangleBorder(borderRadius: BorderRadius.zero),
-        ),
-      ),
-      home: const WbtoonHomeShell(),
+    return ValueListenableBuilder<ThemeMode>(
+      valueListenable: mobileThemeModeNotifier,
+      builder: (context, themeMode, _) {
+        return MaterialApp(
+          title: 'Wbtoon Studio',
+          debugShowCheckedModeBanner: false,
+          themeMode: themeMode,
+          theme: _buildRetroTheme(isDark: false),
+          darkTheme: _buildRetroTheme(isDark: true),
+          home: const WbtoonHomeShell(),
+        );
+      },
     );
   }
 }
@@ -171,6 +212,7 @@ class _WbtoonHomeShellState extends State<WbtoonHomeShell> {
 
   @override
   Widget build(BuildContext context) {
+    final isDark = Theme.of(context).brightness == Brightness.dark;
     final screens = <Widget>[
       WebtoonReaderScreen(onOpenBrowser: () => _selectTab(1), onOpenLibrary: () => _selectTab(2)),
       const MobileBrowserScreen(),
@@ -190,6 +232,15 @@ class _WbtoonHomeShellState extends State<WbtoonHomeShell> {
             : null,
         title: Text(_tabTitles[_index], style: const TextStyle(fontSize: 16, fontWeight: FontWeight.w800)),
         centerTitle: false,
+        actions: [
+          IconButton(
+            tooltip: isDark ? 'Açık Kağıt Moduna Geç' : 'Koyu Retro Moduna Geç',
+            icon: Icon(isDark ? Icons.light_mode : Icons.dark_mode),
+            onPressed: () {
+              mobileThemeModeNotifier.value = isDark ? ThemeMode.light : ThemeMode.dark;
+            },
+          ),
+        ],
       ),
       body: SafeArea(child: screens[_index]),
       bottomNavigationBar: NavigationBar(

@@ -39,29 +39,41 @@ import { GlossaryQueueService } from '../../core/services/glossary-queue.service
           <button type="button" class="wb-btn-primary" (click)="captureCurrentChapter()" [disabled]="busy()">
             <i class="ri-camera-line"></i> Bu Bölümü Yakala &amp; Çevir
           </button>
-          <button type="button" class="wb-btn-secondary" (click)="enqueueSeriesRange()" [disabled]="busy()">
-            <i class="ri-play-list-add-line"></i> Seri Bölümlerini Kuyruğa Ekle
+          <button
+            type="button"
+            class="wb-btn-secondary"
+            (click)="showRangeAndAdvanced.set(!showRangeAndAdvanced())"
+            data-tip="Çoklu bölüm indirme ve CSS seçici ayarlarını aç"
+          >
+            <i class="ri-settings-3-line"></i> Çoklu Bölüm &amp; Seçici
           </button>
         </div>
 
-        <div class="meta-row">
-          <label class="wb-field">
-            <span>Seri Adı</span>
-            <input type="text" [(ngModel)]="seriesTitle" placeholder="Return of the Crazy Demon" />
-          </label>
-          <label class="wb-field">
-            <span>Başlangıç Bölüm</span>
-            <input type="number" [(ngModel)]="startChapter" min="1" />
-          </label>
-          <label class="wb-field">
-            <span>Bitiş Bölüm</span>
-            <input type="number" [(ngModel)]="endChapter" min="1" />
-          </label>
-          <label class="wb-field">
-            <span>Özel CSS Seçici (Öğe Seçici)</span>
-            <input type="text" [(ngModel)]="customCssSelector" placeholder="img.panel-img" />
-          </label>
-        </div>
+        @if (showRangeAndAdvanced()) {
+          <div class="meta-row">
+            <label class="wb-field">
+              <span>Seri Adı</span>
+              <input type="text" [(ngModel)]="seriesTitle" placeholder="Return of the Crazy Demon" />
+            </label>
+            <label class="wb-field">
+              <span>Başlangıç Bölüm</span>
+              <input type="number" [(ngModel)]="startChapter" min="1" />
+            </label>
+            <label class="wb-field">
+              <span>Bitiş Bölüm</span>
+              <input type="number" [(ngModel)]="endChapter" min="1" />
+            </label>
+            <label class="wb-field">
+              <span>Özel CSS Seçici (Öğe Seçici)</span>
+              <input type="text" [(ngModel)]="customCssSelector" placeholder="img.panel-img" />
+            </label>
+          </div>
+          <div style="margin-bottom: 0.6rem">
+            <button type="button" class="wb-btn-secondary" (click)="enqueueSeriesRange()" [disabled]="busy()">
+              <i class="ri-play-list-add-line"></i> Seri Bölümlerini Kuyruğa Ekle
+            </button>
+          </div>
+        }
 
         @if (safetyAlert()) {
           <div class="wb-banner error" role="alert">
@@ -133,6 +145,7 @@ export class BrowserWorkspaceComponent implements OnInit {
   endChapter = 223;
   customCssSelector = '';
 
+  readonly showRangeAndAdvanced = signal(false);
   readonly busy = signal(false);
   readonly safetyAlert = signal<string | null>(null);
   readonly statusMessage = signal('Google ile açılış hazır (universal-capture & WebView2 köprüsü).');

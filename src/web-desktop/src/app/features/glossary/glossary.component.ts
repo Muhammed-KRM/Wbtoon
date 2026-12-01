@@ -17,7 +17,7 @@ import { GlossaryQueueService } from '../../core/services/glossary-queue.service
     <div class="wb-dock-stack">
       <div class="wb-pane-header">
         <div>
-          <h2><i class="ri-book-mark-line"></i> SERİ KELİME HAVUZU &amp; 3-YÖNLÜ DEPOLAMA</h2>
+          <h2><i class="ri-book-marked-line"></i> SERİ KELİME HAVUZU &amp; 3-YÖNLÜ DEPOLAMA</h2>
           <p class="wb-sub">Masaüstü İstasyon: Yerel Klasör / MinIO S3 / Google Drive hedefini ve kilitli terimleri yönetin.</p>
         </div>
         <button type="button" class="wb-icon-sq" (click)="loadSeries()" data-tip="Serileri Yenile">

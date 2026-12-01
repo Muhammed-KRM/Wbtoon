@@ -113,8 +113,8 @@ import { WebtoonViewerComponent } from '../reader/webtoon-viewer.component';
       .toolbar-actions, .reader-title-group, .reader-nav-group { display: flex; flex-wrap: wrap; align-items: center; gap: 0.6rem; }
       .reader-sticky { position: sticky; top: 48px; z-index: 25; }
       .chapter-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(260px, 1fr)); border-top: 2px solid var(--wb-border); border-left: 2px solid var(--wb-border); }
-      .chapter-cell { text-align: left; padding: 0.95rem; background: #ffffff; border: none; border-right: 2px solid var(--wb-border); border-bottom: 2px solid var(--wb-border); color: var(--wb-ink); cursor: pointer; display: flex; flex-direction: column; gap: 0.45rem; }
-      .chapter-cell:hover { background: var(--wb-subbar-30); }
+      .chapter-cell { text-align: left; padding: 0.95rem; background: var(--wb-elevated-60); border: none; border-right: 2px solid var(--wb-border); border-bottom: 2px solid var(--wb-border); color: var(--wb-ink); cursor: pointer; display: flex; flex-direction: column; gap: 0.45rem; }
+      .chapter-cell:hover { background: var(--wb-hover-surface); }
       .card-top, .card-meta { display: flex; justify-content: space-between; align-items: center; gap: 0.5rem; }
       .card-sub { font-size: 0.88rem; font-weight: 700; }
       .card-meta { font-size: 0.76rem; color: var(--wb-ink-muted); }

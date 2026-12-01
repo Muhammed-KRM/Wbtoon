@@ -172,7 +172,7 @@ const ORDERED_STAGES: PipelineStageType[] = [
       .preset-row, .origin-box { display: flex; flex-wrap: wrap; align-items: flex-end; gap: 0.65rem; }
       .switch-label { display: inline-flex; align-items: center; gap: 0.4rem; font-size: 0.82rem; font-weight: 700; cursor: pointer; }
       .dock-grid-3 { display: grid; grid-template-columns: repeat(auto-fill, minmax(290px, 1fr)); border-top: 2px solid var(--wb-border); border-left: 2px solid var(--wb-border); }
-      .grid-cell { padding: 0.85rem; background: #ffffff; border-right: 2px solid var(--wb-border); border-bottom: 2px solid var(--wb-border); display: flex; flex-direction: column; gap: 0.55rem; }
+      .grid-cell { padding: 0.85rem; background: var(--wb-elevated-60); border-right: 2px solid var(--wb-border); border-bottom: 2px solid var(--wb-border); display: flex; flex-direction: column; gap: 0.55rem; }
       .cell-head { display: flex; justify-content: space-between; align-items: center; gap: 0.5rem; }
       .two-col { display: grid; grid-template-columns: 1fr 1fr; gap: 0.5rem; }
     `,
