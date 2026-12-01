@@ -9,14 +9,18 @@
 ## 1. Aktif Devir Kimliği
 | Alan | Değer |
 | :--- | :--- |
-| **Devir Numarası** | **`#011`** (Faz 7 Tamamlandı — Tahribatsız Katman Editörü, `CBZ/PDF/PSD` Export, `FLUX.1-Fill` Adaptörü & `%50` Batch API) |
-| **Son Güncelleme (ISO-8601)** | `2026-12-01T18:20:00+03:00` |
+| **Devir Numarası** | **`#012`** (Faz 8 Tamamlandı — Bulut/Serverless GPU Paketleri, 25-Kullanıcı Kota Defteri & Mağaza Denetimi) |
+| **Son Güncelleme (ISO-8601)** | `2026-12-01T18:24:00+03:00` |
 | **Ortam / Donanım** | `Windows`, `NVIDIA GeForce GTX 1650 (4096 MiB)`, `15.9 GB RAM`, `.NET 10.0.403`, `Python 3.12.16 (.venv)`, `ONNX Runtime 1.24.4 CUDA`, `Angular 22.3 / Node v26.13.0`, `Flutter 3.50.1 / Dart 3.14.0`, `Rust/Cargo 1.100.1`, `adb 37.0.3`, `Docker 29.8.1` |
-| **Aktif Test / Kalite Kapısı** | `.NET UnitTests: 32/32 PASS` \| `.NET IntegrationTests: 5/5 PASS` \| `Python ruff: 0 Error` \| `Python pytest: 32/32 PASS` \| `TS universal-capture Vitest: 4/4 PASS` \| `RemixIcon Audit: 3229/3229 glif PASS` \| `Angular Vitest: 9/9 PASS (0 Warning)` \| `Flutter test: 10/10 PASS` \| `Rust cargo test: 8/8 PASS` \| **Toplam: 100/100 Test PASS** |
+| **Aktif Test / Kalite Kapısı** | `.NET UnitTests: 34/34 PASS` \| `.NET IntegrationTests: 5/5 PASS` \| `Python ruff: 0 Error` \| `Python pytest: 32/32 PASS` \| `TS universal-capture Vitest: 4/4 PASS` \| `RemixIcon Audit: 3229/3229 glif PASS` \| `Angular Vitest: 9/9 PASS (0 Warning)` \| `Flutter analyze & test: 10/10 PASS` \| `Rust cargo test: 8/8 PASS` \| `Store Compliance Audit: PASS` \| **Toplam: 102/102 Test PASS (7/7 Kalite Kapısı)** |
 | **Aktif Branch / Uzak Repo** | `main` (`https://github.com/Muhammed-KRM/Wbtoon.git`) |
 
-## 2. Tamamlanan İşler Geçmişi (`Devir #011 .. #001`)
-- ✅ **Devir #011 (Faz 7 — Tahribatsız Katman Editörü, Çoklu Dışa Aktarma & Ultra-Kalite):**
+## 2. Tamamlanan İşler Geçmişi (`Devir #012 .. #001`)
+- ✅ **Devir #012 (Faz 8 — Ucuz Bulut & Serverless GPU, Çok Kullanıcılı Kota & Mağaza Politika Denetimi):**
+  - **Faz 8.1 (`infra/deploy/`):** `Dockerfile.api`, `Dockerfile.ai-worker-cuda`, `modal_serverless_worker.py`, `docker-compose.prod.yml`, `Caddyfile`, `.env.prod.example`.
+  - **Faz 8.2 (Çok Kullanıcılı Kota & Eşzamanlı Önbellek Testi):** `ICreditLedgerService` / `CreditLedgerService.cs` (`cacheHit=true -> 0 kredi`, `%50 Batch`, atomik kilit), `AccountController.cs` (`GET /api/v1/account/quota`) ve `QuotaAndConcurrencyLoadTests.cs` (**25 eşzamanlı kullanıcı** yük & yarış-koşulu testi).
+  - **Faz 8.3 (Mağaza Gizlilik & Güvenlik Denetimi):** `PRIVACY_POLICY_TR_EN.md`, `STORE_SUBMISSION_CHECKLIST.md`, `verify-store-compliance.ps1` (`quality-gate.ps1` Stage `[7/7]`).
+- ✅ **Devir #011 (Faz 7 — Tahribatsız Katman Editörü, Çoklu Dışa Aktarma & Ultra-Kalite):** (`f33a4c2`).
   - **Faz 7.1 (Backend + Angular Editör & Export):** `IChapterEditorExportService` / `ChapterEditorExportService` + `ChapterEditorController` (`PUT .../layers` & `GET .../export?format=cbz|pdf|psd`), saf `.NET` `ExportBuilders.cs` (`ComicInfo.xml` CBZ, `%PDF-1.4`, 2 katmanlı `8BPS` PSD), Angular `WebtoonViewerComponent` katman editörü + `LibraryComponent` export butonları ve `Phase7EditorExportAndBatchTests`.
   - **Faz 7.2 (`FLUX.1-Fill` + `%50` Batch API):** `FluxFillInpaintAdapter` (`flux_inpainter.py` + `inpainter.py` + `orchestrator.py` + `test_flux_adapter.py`), `IBatchLlmService` / `BatchLlmService.cs` & `POST /api/v1/jobs/batch`.
 - ✅ **Devir #010 (Faz 6 — Bağımsız Yüzen Ekran Çevirici & Çok Platform Overlay):** (`a24fa00`).
@@ -54,17 +58,19 @@
 - ✅ **Devir #002 (Faz 1):** `DiagnosticLogEngine`, 6-aşamalı şifreli AI ayarları, `UnifiedLlmClient`, Python Vision Çekirdeği (`2844bfc`).
 - ✅ **Devir #001 (Faz 0):** Çakışmasız Docker (`5435/6382/5675/9020`), `.\baslat.bat` / `.\durdur.bat`, canlı model doğrulamaları (`fec3cd6`).
 
-## 3. Bilinen Açık Sorunlar & İleriki Faz Notları
-- `onnxruntime-gpu` Windows CUDA 12 wheel uyumu için `>=1.20.0,<1.25.0` (`1.24.4`) olarak sabitlenmiştir.
-- Faz 4–5 (Mobil & Masaüstü) öncesinde `adb`, `Flutter 3.50` ve `Rust/Cargo` kurulacaktır.
-- Hedef sitelerin Cloudflare WAF arkasında olması sebebiyle sunucu tarafı doğrudan HTTP çekimi yerine Faz 5'te planlanan gömülü WebView / ekran yakalama mimarisi kullanılacaktır.
+## 3. Bilinen Açık Sorunlar & Harici Hesap/Donanım Gerektiren Son Yayın Sınırları
+- Tüm yazılım geliştirme fazları (**Faz 0 .. Faz 8 kod, test, Docker/Modal şablonları ve mağaza politika dosyaları**) tamamlanmıştır (`102/102 Test PASS`).
+- Aşağıdaki **3 son canlı yayın adımı**, harici ücretli/kişisel hesap veya fiziksel donanım gerektirdiği için bilerek çalıştırılmamış ve diğer bilgisayarda doğrudan yürütülecek şekilde bırakılmıştır:
+  1. **Canlı Bulut & Serverless GPU Yayını:** `infra/deploy/.env.prod.example` kopyalanıp gerçek Hetzner VPS / Cloudflare R2 / Modal API anahtarları girilerek `modal deploy infra/deploy/modal_serverless_worker.py` ve `docker compose -f infra/deploy/docker-compose.prod.yml up -d` çalıştırılacak.
+  2. **Google Play Store Yayın Paketi:** Release imzalama anahtarı (`.jks` + `key.properties`) oluşturulup `cd src/mobile && flutter build appbundle --release` ile üretilen `.aab` Play Console'a yüklenecek + `MediaProjection` izin videosu eklenecek.
+  3. **Apple App Store / TestFlight (.ipa):** macOS + Xcode ortamında Apple Developer Team ID & App Group (`group.com.wbtoon.shared`) bağlanıp `cd src/mobile && flutter build ipa --release` çalıştırılacak.
+- Teknik Notlar: `onnxruntime-gpu` Windows CUDA 12 uyumu için `>=1.20.0,<1.25.0` (`1.24.4`) sabitlenmiştir; canlı sunucuda Cloudflare WAF nedeniyle harici siteler gömülü tarayıcı / `MediaProjection` / `WGC` üzerinden okunur.
 
 ## 4. Aktif Sistem Konfigürasyonu & Port Haritası
 - Angular UI (`4400`), .NET 10 Backend API (`5301`), Python 3.12 AI Worker (`5305`), Postgres (`5435`), Redis (`6382`), RabbitMQ (`5675` / UI `15675`), MinIO (`9020` / UI `9021`), Antigravity Proxy (`8045`), Android USB (`adb reverse tcp:5301 tcp:5301`).
-- Başlatma: `.\baslat.bat` | Güvenli durdurma: `.\durdur.bat` | Tüm test/kalite kapısı: `powershell -ExecutionPolicy Bypass -File infra\scripts\quality-gate.ps1`.
+- Başlatma: `.\baslat.bat` | Güvenli durdurma: `.\durdur.bat` | 7 Aşamalı Kalite & Mağaza Kapısı: `powershell -ExecutionPolicy Bypass -File infra\scripts\quality-gate.ps1`.
 
-## 5. Sıradaki İlk İş
-- **Faz 6 — Bağımsız Yüzen Ekran Çevirici (`Bubble Translate` & `WGC` Overlay):**
-  1. **Faz 6.1:** Android Yüzen Balon (`BubbleOverlayService.kt` + `MediaProjectionCapture.kt`, Android 14+ uyumlu).
-  2. **Faz 6.2:** Windows Bağımsız Ekran Çevirici (`wgc_capture.rs` + tıklama-geçiren `transparent_overlay.rs`).
-  3. **Faz 6.3:** iOS Karşılıkları (`SafariWebExtension` + `ShareExtension`) ve `ServerModeBackend` geçiş testi.
+## 5. Sıradaki İlk İş (Yeni Bilgisayara Geçince Başlangıç Adımı)
+1. Yeni bilgisayarda repo köküne girip `git pull origin main` (veya `.\infra\scripts\sync-pc.ps1 -Pull`) çalıştır, `git log -5 --oneline` ile **`Devir #012`** üzerinde olduğunu doğrula.
+2. Geliştirme ortamını ayağa kaldırmak için `.\baslat.bat` çalıştırıp `powershell -ExecutionPolicy Bypass -File infra\scripts\quality-gate.ps1` ile tüm ortamı teyit et.
+3. Canlı mağaza/sunucu yayını için Bölüm 3'teki 3 harici adımı ([STORE_SUBMISSION_CHECKLIST.md](docs/store-compliance/STORE_SUBMISSION_CHECKLIST.md) ve [infra/deploy/](infra/deploy/docker-compose.prod.yml) rehberiyle) uygula.

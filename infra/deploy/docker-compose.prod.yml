@@ -1,0 +1,67 @@
+services:
+  postgres:
+    image: pgvector/pgvector:pg16
+    restart: unless-stopped
+    environment:
+      POSTGRES_DB: ${POSTGRES_DB:-wbtoon}
+      POSTGRES_USER: ${POSTGRES_USER:-wbtoon_prod}
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?Set POSTGRES_PASSWORD in .env.prod}
+    volumes:
+      - pgdata:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U ${POSTGRES_USER:-wbtoon_prod} -d ${POSTGRES_DB:-wbtoon}"]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+
+  redis:
+    image: redis:7-alpine
+    restart: unless-stopped
+    command: ["redis-server", "--appendonly", "yes"]
+    volumes:
+      - redisdata:/data
+
+  rabbitmq:
+    image: rabbitmq:3.13-management-alpine
+    restart: unless-stopped
+    environment:
+      RABBITMQ_DEFAULT_USER: ${RABBITMQ_USER:-wbtoon}
+      RABBITMQ_DEFAULT_PASS: ${RABBITMQ_PASSWORD:?Set RABBITMQ_PASSWORD in .env.prod}
+
+  api:
+    build:
+      context: ../..
+      dockerfile: infra/deploy/Dockerfile.api
+    restart: unless-stopped
+    depends_on:
+      postgres:
+        condition: service_healthy
+      redis:
+        condition: service_started
+      rabbitmq:
+        condition: service_started
+    environment:
+      ASPNETCORE_ENVIRONMENT: Production
+      ConnectionStrings__DefaultConnection: Host=postgres;Port=5432;Database=${POSTGRES_DB:-wbtoon};Username=${POSTGRES_USER:-wbtoon_prod};Password=${POSTGRES_PASSWORD}
+      AI_WORKER_URL: ${AI_WORKER_URL:-http://ai-worker:5305}
+      S3_ENDPOINT: ${CLOUDFLARE_R2_ENDPOINT}
+      S3_ACCESS_KEY: ${CLOUDFLARE_R2_ACCESS_KEY}
+      S3_SECRET_KEY: ${CLOUDFLARE_R2_SECRET_KEY}
+      S3_BUCKET: ${CLOUDFLARE_R2_BUCKET:-wbtoon-pages}
+
+  caddy:
+    image: caddy:2-alpine
+    restart: unless-stopped
+    ports:
+      - "80:80"
+      - "443:443"
+    volumes:
+      - ./Caddyfile:/etc/caddy/Caddyfile:ro
+      - caddydata:/data
+    depends_on:
+      - api
+
+volumes:
+  pgdata:
+  redisdata:
+  caddydata:

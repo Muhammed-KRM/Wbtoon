@@ -1,0 +1,27 @@
+FROM mcr.microsoft.com/dotnet/sdk:10.0 AS build
+WORKDIR /src
+
+COPY src/backend/Wbtoon.slnx src/backend/
+COPY src/backend/Wbtoon.Domain/Wbtoon.Domain.csproj src/backend/Wbtoon.Domain/
+COPY src/backend/Wbtoon.Application/Wbtoon.Application.csproj src/backend/Wbtoon.Application/
+COPY src/backend/Wbtoon.Infrastructure/Wbtoon.Infrastructure.csproj src/backend/Wbtoon.Infrastructure/
+COPY src/backend/Wbtoon.Worker/Wbtoon.Worker.csproj src/backend/Wbtoon.Worker/
+COPY src/backend/Wbtoon.Api/Wbtoon.Api.csproj src/backend/Wbtoon.Api/
+
+RUN dotnet restore src/backend/Wbtoon.Api/Wbtoon.Api.csproj
+COPY src/backend/ src/backend/
+RUN dotnet publish src/backend/Wbtoon.Api/Wbtoon.Api.csproj -c Release -o /app/publish --no-restore
+
+FROM mcr.microsoft.com/dotnet/aspnet:10.0 AS runtime
+WORKDIR /app
+RUN addgroup --system wbtoon && adduser --system --ingroup wbtoon wbtoon
+COPY --from=build /app/publish .
+RUN chown -R wbtoon:wbtoon /app
+USER wbtoon
+
+ENV ASPNETCORE_URLS=http://0.0.0.0:5301
+EXPOSE 5301
+HEALTHCHECK --interval=30s --timeout=5s --start-period=15s --retries=3 \
+  CMD curl -fsS http://127.0.0.1:5301/health || exit 1
+
+ENTRYPOINT ["dotnet", "Wbtoon.Api.dll"]

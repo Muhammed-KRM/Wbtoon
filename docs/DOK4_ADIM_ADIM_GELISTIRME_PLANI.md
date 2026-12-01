@@ -995,13 +995,13 @@ flowchart LR
 #### Faz 8 — Ucuz Bulut Dağıtımı, Çok Kullanıcılı Ölçekleme ve App Store / Play Store Yayını
 *Hedef:* Geliştirme ve kişisel kullanımdan küresel mağaza yayınına güvenli geçiş.
 
-- **Alt Faz 8.1 — Ucuz Bulut & Serverless GPU Dağıtımı** *(Model: `Gemini 4 Carbon / Argon`)*
-  - `Hetzner VPS` (`.NET 10 API + Worker + Postgres + Redis + RabbitMQ`) + `Cloudflare R2` (`\$0` egress) + `Modal` / `RunPod` Serverless GPU (`Dockerfile.ai-worker-cuda` — boşta `\$0`).
-- **Alt Faz 8.2 — Çok Kullanıcılı Kota/Abonelik & CDN Yük Testi** *(Model: `Gemini 4 Hydrogen / Gemini 3.8 Flash`)*
-  - Kredi/abonelik defteri, eşzamanlı 20+ kullanıcı yük testi, `ImageHashCache` verim ölçümü.
-- **Alt Faz 8.3 — Google Play & Apple App Store Politika ve Yayın Denetimi** *(Model: `Gemini 4 Carbon / Argon`)*
-  - Gömülü korsan kaynak olmadığının doğrulanması, `MediaProjection`/`SYSTEM_ALERT_WINDOW` izin açıklama videoları/ekranları, gizlilik politikası, Google Play Internal Testing & Apple TestFlight paketleri.
-- **Faz 8 Kapanış:** Devir `#009 (v1.0 Release)` + `git tag v1.0.0` + `git push`.
+- **Alt Faz 8.1 — Ucuz Bulut & Serverless GPU Dağıtımı (`infra/deploy/`)** *(Model: `Gemini 4 Carbon / Argon`)*
+  - `Dockerfile.api` (`.NET 10` multi-stage non-root), `Dockerfile.ai-worker-cuda` (`CUDA 12.4 + Python 3.12`), `modal_serverless_worker.py` (boşta `$0` GPU), `docker-compose.prod.yml`, `Caddyfile` ve `.env.prod.example`.
+- **Alt Faz 8.2 — Çok Kullanıcılı Kota/Kredi Defteri & Eşzamanlı Önbellek Yük Testi** *(Model: `Gemini 4 Hydrogen / Carbon`)*
+  - `ICreditLedgerService` / `CreditLedgerService.cs` (`ImageHashCache` isabetinde `0` kredi, Batch modunda `%50` indirim, `SemaphoreSlim` atomik bakiye koruması), `AccountController.cs` (`GET /api/v1/account/quota`) ve `QuotaAndConcurrencyLoadTests.cs` (**25 eşzamanlı kullanıcı** yük/önbellek verim testi).
+- **Alt Faz 8.3 — Google Play & Apple App Store Politika/Gizlilik Paketleri ve Otomatik Güvenlik Denetimi** *(Model: `Gemini 4 Carbon / Argon`)*
+  - `docs/store-compliance/PRIVACY_POLICY_TR_EN.md`, `docs/store-compliance/STORE_SUBMISSION_CHECKLIST.md` ve `infra/scripts/verify-store-compliance.ps1` (`quality-gate.ps1` `[7/7]`: `0` gömülü korsan kaynak / `0` sızmış anahtar / Release Manifest cleartext kilidi).
+- **Faz 8 Kapanış:** `quality-gate.ps1` **7/7 aşama, 102/102 Test PASS (0 Uyarı / 0 Hata)** → Devir `#012` + `git commit` + `git push` (canlı bulut deploy, Play `.jks` imzalama ve macOS Xcode `.ipa` adımları harici hesap/donanım sınırı olarak `DURUM_VE_DEVIR.md`'ye devredildi).
 
 ---
 

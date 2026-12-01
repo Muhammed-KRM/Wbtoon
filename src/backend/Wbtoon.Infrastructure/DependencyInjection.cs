@@ -74,6 +74,8 @@ public static class DependencyInjection
         services.AddScoped<IBatchDownloadOrchestrator, BatchDownloadOrchestrator>();
         services.AddScoped<IChapterEditorStore, EfChapterEditorStore>();
         services.AddScoped<IChapterEditorExportService, ChapterEditorExportService>();
+        services.AddScoped<ICreditLedgerStore, EfCreditLedgerStore>();
+        services.AddScoped<ICreditLedgerService, CreditLedgerService>();
         services.AddScoped<ConsumerFailureGuard>();
 
         services.AddScoped<IAiWorkerClient>(sp =>

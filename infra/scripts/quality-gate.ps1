@@ -107,6 +107,12 @@ try {
         if ($LASTEXITCODE -ne 0) { throw "Rust cargo test basarisiz." }
     }
 
+    if (Test-Path "infra\scripts\verify-store-compliance.ps1") {
+        Write-Host "=== [7/7] Store Compliance & Secret Audit ==="
+        & powershell -ExecutionPolicy Bypass -File "infra\scripts\verify-store-compliance.ps1"
+        if ($LASTEXITCODE -ne 0) { throw "Store compliance audit basarisiz." }
+    }
+
     Write-Host "=== QUALITY GATE: TUM KONTROLLER PASS ==="
 }
 finally {

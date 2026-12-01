@@ -1,0 +1,10 @@
+{$WBTOON_DOMAIN:localhost} {
+    encode gzip zstd
+
+    @signalr path /hubs/*
+    reverse_proxy @signalr api:5301
+
+    reverse_proxy api:5301 {
+        header_up X-Real-IP {remote_host}
+    }
+}
