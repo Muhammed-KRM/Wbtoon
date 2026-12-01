@@ -4,6 +4,8 @@ import { Observable } from 'rxjs';
 import {
   ChapterDetailDto,
   ChapterSummaryDto,
+  LiveScreenTranslateRequestDto,
+  LiveScreenTranslateResponseDto,
   TranslatePagesResponseDto,
   TranslationQualityProfile,
 } from '../models/wbtoon.models';
@@ -57,6 +59,10 @@ export class ApiClientService {
     }
 
     return this.http.post<TranslatePagesResponseDto>(`${this.apiBaseUrl}/translate/pages`, formData);
+  }
+
+  translateLiveScreen(payload: LiveScreenTranslateRequestDto): Observable<LiveScreenTranslateResponseDto> {
+    return this.http.post<LiveScreenTranslateResponseDto>(`${this.apiBaseUrl}/translate/live`, payload);
   }
 
   getChapters(): Observable<ChapterSummaryDto[]> {

@@ -123,6 +123,39 @@ public sealed class PageTranslationService : IPageTranslationService
     public Task<ChapterDetailDto?> GetChapterDetailAsync(Guid chapterId, CancellationToken ct = default) =>
         _store.GetChapterDetailAsync(chapterId, ct);
 
+    public async Task<LiveScreenTranslateResponseDto> TranslateLiveScreenAsync(
+        Guid userId,
+        LiveScreenTranslateRequestDto request,
+        Guid? traceId = null,
+        CancellationToken ct = default)
+    {
+        if (string.IsNullOrWhiteSpace(request.ImageBase64))
+            throw new ArgumentException("ImageBase64 is required for live screen translation.", nameof(request));
+
+        var rawBytes = DecodeBase64Image(request.ImageBase64);
+        await using var stream = new MemoryStream(rawBytes, writable: false);
+        var result = await TranslatePagesAsync(
+            new TranslatePagesRequest(
+                userId,
+                string.IsNullOrWhiteSpace(request.SeriesTitle) ? "LiveScreenOverlay" : request.SeriesTitle.Trim(),
+                1,
+                request.SourceLang,
+                request.TargetLang,
+                TranslationQualityProfile.LiveSpeed,
+                [new UploadedPageInput(0, "live_frame.png", "image/png", stream)],
+                Guid.NewGuid(),
+                traceId),
+            ct);
+
+        var page = result.Pages.FirstOrDefault();
+        var layers = !string.IsNullOrWhiteSpace(page?.TextLayersJson)
+            ? JsonSerializer.Deserialize<List<WorkerTextLayerDto>>(page.TextLayersJson, JsonOptions) ?? []
+            : [];
+
+        return new LiveScreenTranslateResponseDto(
+            result.TraceId, result.CacheHit, page?.Sha256 ?? string.Empty, page?.Width ?? 0, page?.Height ?? 0, layers);
+    }
+
     private async Task<TranslatePagesResponseDto> HandleCacheHitAsync(
         TranslatePagesRequest request, ImageHashCache cached, Guid traceId, Guid jobId, Stopwatch sw, CancellationToken ct)
     {

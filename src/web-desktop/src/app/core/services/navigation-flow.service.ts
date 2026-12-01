@@ -74,6 +74,15 @@ const ROUTE_META_MAP: Array<{ prefix: string; meta: RouteFlowMeta }> = [
     },
   },
   {
+    prefix: '/screen-translate',
+    meta: {
+      title: 'Ekran Çevirici',
+      breadcrumb: 'ANA MERKEZ > WGC & ŞEFFAF OVERLAY',
+      ergonomics: 'MASAÜSTÜ İSTASYON',
+      hint: 'Kısayol ve şeffaf ekran çevirici (WGC) ayarlarını test et.',
+    },
+  },
+  {
     prefix: '/settings',
     meta: {
       title: 'AI & Proxy Ayarları',

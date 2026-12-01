@@ -80,6 +80,14 @@ export class App implements OnInit {
       group: 'tools',
     },
     {
+      route: '/screen-translate',
+      shortTag: 'EKRAN',
+      label: 'Ekran Çevirici (WGC)',
+      tip: 'Bağımsız Yüzen Ekran Çevirici & Şeffaf Overlay',
+      iconClass: 'ri-screenshot-2-line',
+      group: 'tools',
+    },
+    {
       route: '/settings',
       shortTag: 'AYAR',
       label: 'AI & Proxy Ayarları',

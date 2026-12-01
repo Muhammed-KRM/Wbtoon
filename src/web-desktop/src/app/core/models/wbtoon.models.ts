@@ -97,6 +97,23 @@ export interface ChapterSummaryDto {
   createdAt: string;
 }
 
+export interface LiveScreenTranslateRequestDto {
+  imageBase64: string;
+  sourceLang: string;
+  targetLang: string;
+  seriesTitle?: string | null;
+  frameSignature?: number | null;
+}
+
+export interface LiveScreenTranslateResponseDto {
+  traceId: string;
+  cacheHit: boolean;
+  frameSha256: string;
+  width: number;
+  height: number;
+  layers: TextLayerItem[];
+}
+
 export interface ChapterDetailDto extends ChapterSummaryDto {
   pages: TranslatedPageResultDto[];
 }

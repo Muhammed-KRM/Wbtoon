@@ -7,6 +7,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../core/models/mobile_models.dart';
 import '../../core/state/mobile_providers.dart';
+import '../bubble_control/bubble_control_screen.dart';
 
 class MobileSettingsScreen extends ConsumerStatefulWidget {
   const MobileSettingsScreen({super.key});
@@ -81,6 +82,22 @@ class _MobileSettingsScreenState extends ConsumerState<MobileSettingsScreen> {
     return ListView(
       padding: const EdgeInsets.all(16),
       children: [
+        Card(
+          child: ListTile(
+            leading: const Icon(Icons.picture_in_picture_alt),
+            title: const Text('Yüzen Ekran Çevirici (Bubble Translate)'),
+            subtitle: const Text('Başka tarayıcı ve uygulamaların üzerinde anlık çeviri'),
+            trailing: OutlinedButton(
+              onPressed: () {
+                Navigator.of(context).push(
+                  MaterialPageRoute<void>(builder: (_) => const BubbleControlScreen()),
+                );
+              },
+              child: const Text('Aç →'),
+            ),
+          ),
+        ),
+        const SizedBox(height: 12),
         const Text('Çalışma Modu', style: TextStyle(fontWeight: FontWeight.bold, fontSize: 16)),
         const SizedBox(height: 8),
         SegmentedButton<TranslationMode>(

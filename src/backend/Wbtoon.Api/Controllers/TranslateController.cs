@@ -125,6 +125,41 @@ public sealed class TranslateController : ControllerBase
         }
     }
 
+    [HttpPost("live")]
+    public async Task<ActionResult<LiveScreenTranslateResponseDto>> TranslateLiveScreen(
+        [FromBody] LiveScreenTranslateRequestDto request,
+        CancellationToken ct = default)
+    {
+        if (string.IsNullOrWhiteSpace(request.ImageBase64))
+            return BadRequest(new { error = "ImageBase64 is required." });
+
+        var userId = ResolveUserId();
+        var traceId = tracer.StartTrace("Translate.TranslateLiveScreen", "live_overlay", userId);
+        var sw = Stopwatch.StartNew();
+        try
+        {
+            var result = await translationService.TranslateLiveScreenAsync(userId, request, traceId, ct);
+            sw.Stop();
+            tracer.CompleteTrace(traceId, "Success", sw.ElapsedMilliseconds);
+            return Ok(result);
+        }
+        catch (FormatException)
+        {
+            sw.Stop();
+            tracer.CompleteTrace(traceId, "ValidationFailed", sw.ElapsedMilliseconds);
+            return BadRequest(new { error = "Invalid ImageBase64 payload." });
+        }
+        catch (Exception ex)
+        {
+            sw.Stop();
+            tracer.RecordException(new ExceptionRecord(
+                traceId, "Wbtoon.Api", nameof(TranslateController), nameof(TranslateLiveScreen), ex,
+                new { userId, request.SourceLang, request.TargetLang }));
+            tracer.CompleteTrace(traceId, "Failed", sw.ElapsedMilliseconds);
+            throw;
+        }
+    }
+
     [HttpGet("chapters")]
     public async Task<ActionResult<IReadOnlyList<ChapterSummaryDto>>> GetChapters(CancellationToken ct = default)
     {

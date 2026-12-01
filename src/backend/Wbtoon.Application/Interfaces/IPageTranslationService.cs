@@ -96,10 +96,31 @@ public interface IPageTranslationStore
     Task<ChapterDetailDto?> GetChapterDetailAsync(Guid chapterId, CancellationToken ct);
 }
 
+public sealed record LiveScreenTranslateRequestDto(
+    string ImageBase64,
+    string SourceLang = "ko",
+    string TargetLang = "tr",
+    string? SeriesTitle = null,
+    long? FrameSignature = null);
+
+public sealed record LiveScreenTranslateResponseDto(
+    Guid TraceId,
+    bool CacheHit,
+    string FrameSha256,
+    int Width,
+    int Height,
+    IReadOnlyList<WorkerTextLayerDto> Layers);
+
 public interface IPageTranslationService
 {
     Task<TranslatePagesResponseDto> TranslatePagesAsync(
         TranslatePagesRequest request,
+        CancellationToken ct = default);
+
+    Task<LiveScreenTranslateResponseDto> TranslateLiveScreenAsync(
+        Guid userId,
+        LiveScreenTranslateRequestDto request,
+        Guid? traceId = null,
         CancellationToken ct = default);
 
     Task<IReadOnlyList<ChapterSummaryDto>> GetChaptersAsync(

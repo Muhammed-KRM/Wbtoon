@@ -6,6 +6,7 @@ import { HomeHubComponent } from './features/home/home-hub.component';
 import { LibraryComponent } from './features/library/library.component';
 import { QueueComponent } from './features/queue/queue.component';
 import { TranslateStudioComponent } from './features/reader/translate-studio.component';
+import { ScreenTranslatorComponent } from './features/screen-translator/screen-translator.component';
 import { SettingsComponent } from './features/settings/settings.component';
 
 export const routes: Routes = [
@@ -17,6 +18,7 @@ export const routes: Routes = [
   { path: 'reader/:chapterId', component: LibraryComponent, title: 'Wbtoon • Okuyucu' },
   { path: 'glossary', component: GlossaryComponent, title: 'Wbtoon • Sözlük & Depolama' },
   { path: 'queue', component: QueueComponent, title: 'Wbtoon • Kuyruk & İşler' },
+  { path: 'screen-translate', component: ScreenTranslatorComponent, title: 'Wbtoon • Ekran Çevirici' },
   { path: 'settings', component: SettingsComponent, title: 'Wbtoon • AI & Proxy Ayarları' },
   { path: 'diagnostics', component: DiagnosticsComponent, title: 'Wbtoon • DB Log & Trace' },
   { path: '**', redirectTo: 'home' },

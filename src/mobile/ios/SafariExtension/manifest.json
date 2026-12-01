@@ -1,0 +1,22 @@
+{
+  "manifest_version": 3,
+  "default_locale": "en",
+  "name": "Wbtoon Safari Web Translator",
+  "description": "Y-sorted live comic/webtoon panel capture and transparent Turkish overlay for iOS Safari.",
+  "version": "1.0.0",
+  "permissions": ["activeTab", "storage"],
+  "background": {
+    "service_worker": "background.js",
+    "type": "module"
+  },
+  "content_scripts": [
+    {
+      "matches": ["https://*/*", "http://*/*"],
+      "js": ["content.js"],
+      "run_at": "document_idle"
+    }
+  ],
+  "action": {
+    "default_title": "Wbtoon Canlı Çeviri"
+  }
+}

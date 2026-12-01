@@ -54,9 +54,11 @@ describe('App', () => {
     fixture.detectChanges();
     expect(compiled.textContent).toContain('SÖZLÜK');
     expect(compiled.textContent).toContain('KUYRUK');
+    expect(compiled.textContent).toContain('EKRAN');
     expect(compiled.textContent).toContain('AYAR');
     expect(compiled.textContent).toContain('LOG');
     expect(compiled.querySelector('.ri-book-marked-line')).not.toBeNull();
+    expect(compiled.querySelector('.ri-screenshot-2-line')).not.toBeNull();
     expect(compiled.querySelector('.ri-book-mark-line')).toBeNull();
   });
 

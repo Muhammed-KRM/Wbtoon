@@ -970,13 +970,13 @@ flowchart LR
 #### Faz 6 — Bağımsız Yüzen Ekran Çevirici (`Bubble Translate` & `WGC` Overlay)
 *Hedef:* Kullanıcının başka herhangi bir tarayıcı veya uygulamada gezerken tek butonla / otomatik modda anlık ekran çevirisi alabilmesi.
 
-- **Alt Faz 6.1 — Android Yüzen Balon (`SYSTEM_ALERT_WINDOW` + `MediaProjection`)** *(Model: `Gemini 4 Carbon / Argon`, Subagent Branch `feat/android-bubble`)*
-  - `BubbleOverlayService.kt` + `MediaProjectionCapture.kt` (Android 14+ uyumlu), manuel tek dokunuş & scroll-debounce otomatik mod, şeffaf Türkçe metin overlay'i.
-- **Alt Faz 6.2 — Windows Bağımsız Ekran Çevirici (`Rust WGC` + Tıklama-Geçiren Overlay)** *(Model: `Gemini 4 Carbon / Argon`, Subagent Branch `feat/windows-wgc`)*
-  - `wgc_capture.rs` (`PerMonitorV2` DPI uyumlu) + `transparent_overlay.rs` (`WS_EX_LAYERED | WS_EX_TRANSPARENT`).
-- **Alt Faz 6.3 — iOS Karşılıkları (`Safari Web Extension` + `Share Extension`) & `ServerModeBackend` Entegrasyonu** *(Model: `Gemini 4 Neon`, Subagent Branch `feat/ios-extensions`)*
-  - iOS Safari eklentisi, Share menüsü alıcısı ve mobilde `DirectMode` ↔ `ServerMode` (`adb reverse` / VPS) geçişi.
-- **Faz 6 Birleştirme & Çıkış Kapısı:** *(Model: `Gemini 4 Carbon / Argon`)* Tüm platform testleri → Devir `#007` + `git commit` + `git push`.
+- **Alt Faz 6.1 — Android Yüzen Balon (`SYSTEM_ALERT_WINDOW` + `MediaProjection`)** *(Model: `Gemini 4 Carbon / Argon`)*
+  - `AndroidManifest.xml`, `MediaProjectionCapture.kt` (Android 14+ uyumlu tek-kare yakalama + `computeLumaSignature` scroll-debounce), `BubbleOverlayService.kt` (sürüklenebilir `[ WB ]` tetikleyici + tıklamayı geçiren `TransparentOverlayView`), `MainActivity.kt` (`com.wbtoon.mobile/bubble` kanalı) ve Flutter `BubbleControlScreen` + `bubble_overlay_test.dart`.
+- **Alt Faz 6.2 — Windows Bağımsız Ekran Çevirici (`Rust WGC/Win32` + Tıklama-Geçiren Overlay) + `.NET /live` + Angular Paneli** *(Model: `Gemini 4 Carbon / Argon`)*
+  - `POST /api/v1/translate/live` (`TranslateController.cs` + `PageTranslationService.TranslateLiveScreenAsync`), `wgc_capture.rs` (`PerMonitorV2` DPI + GDI/BitBlt yakalama + `ScrollDebounceTracker`), `transparent_overlay.rs` (`WS_EX_LAYERED | WS_EX_TRANSPARENT` + taşma kırpma) ve Angular `ScreenTranslatorComponent` (`/screen-translate`, `EKRAN` aracı).
+- **Alt Faz 6.3 — iOS Karşılıkları (`Safari Web Extension` + `Share Extension`) & `ServerModeBackend` Geçiş Testi** *(Model: `Gemini 4 Neon`)*
+  - `src/mobile/ios/SafariExtension/` (`manifest.json`, `content.js`, `background.js`, `SafariWebExtensionHandler.swift`), `src/mobile/ios/ShareExtension/ShareViewController.swift` ve `server_mode_backend_test.dart` (`DirectMode` ↔ `ServerMode` canlı geçiş testi).
+- **Faz 6 Birleştirme & Çıkış Kapısı:** `quality-gate.ps1` **95/95 PASS (0 Uyarı / 0 Hata)** → Devir `#010` + `git commit` + `git push`.
 
 ---
 
