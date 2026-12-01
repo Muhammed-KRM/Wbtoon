@@ -31,6 +31,11 @@ public sealed class ServiceProviderResolutionTests
         Assert.NotNull(scope.ServiceProvider.GetRequiredService<IAiProviderSettingsService>());
         Assert.NotNull(scope.ServiceProvider.GetRequiredService<ILlmTranslationClient>());
         Assert.NotNull(scope.ServiceProvider.GetRequiredService<IStorageProvider>());
+        Assert.NotNull(scope.ServiceProvider.GetRequiredService<IStorageRouter>());
+        Assert.NotNull(scope.ServiceProvider.GetRequiredService<IGlossaryGuardService>());
+        Assert.NotNull(scope.ServiceProvider.GetRequiredService<IGlossaryService>());
+        Assert.NotNull(scope.ServiceProvider.GetRequiredService<IPipelineStateTracker>());
+        Assert.NotNull(scope.ServiceProvider.GetRequiredService<IBatchDownloadOrchestrator>());
         Assert.NotNull(scope.ServiceProvider.GetRequiredService<IAiWorkerClient>());
         Assert.NotNull(scope.ServiceProvider.GetRequiredService<IPageTranslationService>());
     }

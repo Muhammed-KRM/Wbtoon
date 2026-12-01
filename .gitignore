@@ -4,7 +4,9 @@
 !.env.example
 ai_provider_settings*.json
 logs/
-Storage/
+/Storage/
+**/bin/**/Storage/
+src/backend/Wbtoon.Api/Storage/
 
 # .NET
 bin/

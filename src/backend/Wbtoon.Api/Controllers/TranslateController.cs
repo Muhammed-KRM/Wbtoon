@@ -1,6 +1,7 @@
 using System.Diagnostics;
 using System.Security.Claims;
 using Microsoft.AspNetCore.Mvc;
+using Microsoft.Extensions.DependencyInjection;
 using Wbtoon.Application.Interfaces;
 using Wbtoon.Domain.Enums;
 
@@ -8,11 +9,30 @@ namespace Wbtoon.Api.Controllers;
 
 [ApiController]
 [Route("api/v1/translate")]
-public sealed class TranslateController(
-    IPageTranslationService translationService,
-    IStorageProvider storageProvider,
-    IDiagnosticTracer tracer) : ControllerBase
+public sealed class TranslateController : ControllerBase
 {
+    private readonly IPageTranslationService translationService;
+    private readonly IStorageRouter storageRouter;
+    private readonly IDiagnosticTracer tracer;
+
+    [ActivatorUtilitiesConstructor]
+    public TranslateController(
+        IPageTranslationService translationService,
+        IStorageRouter storageRouter,
+        IDiagnosticTracer tracer)
+    {
+        this.translationService = translationService;
+        this.storageRouter = storageRouter;
+        this.tracer = tracer;
+    }
+
+    public TranslateController(
+        IPageTranslationService translationService,
+        IStorageProvider storageProvider,
+        IDiagnosticTracer tracer)
+        : this(translationService, new SingleProviderRouterAdapter(storageProvider), tracer)
+    {
+    }
     private const long MaxFileSizeBytes = 25 * 1024 * 1024;
     private const int MaxFilesPerRequest = 50;
 
@@ -128,8 +148,9 @@ public sealed class TranslateController(
 
         try
         {
-            var stream = await storageProvider.OpenReadAsync(key, ct);
-            var contentType = ResolveContentType(key);
+            var decodedKey = Uri.UnescapeDataString(key);
+            var stream = await storageRouter.OpenReadAsync(decodedKey, null, ct);
+            var contentType = ResolveContentType(decodedKey);
             return File(stream, contentType, enableRangeProcessing: true);
         }
         catch (UnauthorizedAccessException)
@@ -210,5 +231,29 @@ public sealed class TranslateController(
         return Guid.TryParse(claimValue, out var parsed)
             ? parsed
             : IAiProviderSettingsService.DefaultUserId;
+    }
+
+    private sealed class SingleProviderRouterAdapter(IStorageProvider inner) : IStorageRouter
+    {
+        public Task<string> SaveAsync(
+            StorageTargetType target,
+            string? folderRef,
+            string relativeKey,
+            Stream content,
+            string contentType,
+            CancellationToken ct = default) =>
+            inner.SaveAsync(relativeKey, content, contentType, ct);
+
+        public Task<Stream> OpenReadAsync(
+            string storageKey,
+            StorageTargetType? preferredTarget = null,
+            CancellationToken ct = default) =>
+            inner.OpenReadAsync(storageKey, ct);
+
+        public Task<bool> ExistsAsync(
+            string storageKey,
+            StorageTargetType? preferredTarget = null,
+            CancellationToken ct = default) =>
+            inner.ExistsAsync(storageKey, ct);
     }
 }

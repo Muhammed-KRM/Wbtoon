@@ -266,6 +266,8 @@ src\backend\
 │   │   ├── IPageTranslationService.cs                   # Uctan uca sayfa cevirisi, bolum listesi ve SHA-256 cache orkestrasyon sozlesmesi
 │   │   ├── IGlossaryGuardService.cs                     # Ceviri sonrasi kilitli terimleri denetleyen ve yeni terim adayi cikaran arayuz (Faz 3)
 │   │   ├── IStorageProvider.cs                          # Stream tabanli yukleme/indirme (LocalFolder, GoogleDrive, MinioR2) ortak arayuzu
+│   │   ├── IStorageRouter.cs                            # Seri StorageTargetType secimine gore 3-yonlu depolama yonlendiricisi (Faz 3.2)
+│   │   ├── IBatchDownloadOrchestrator.cs                # Toplu indirme kuyrugu (enqueue, pause, resume, retry) sozlesmesi (Faz 3.3)
 │   │   ├── IAiWorkerClient.cs                           # Python AI Worker HTTP+NDJSON / Redis istemci arayuzu
 │   │   └── IPipelineStateTracker.cs                     # Heartbeat, zombi tespiti ve ilerleme yayin sozlesmesi
 │   ├── Services\
@@ -296,7 +298,8 @@ src\backend\
 │   │   ├── MassTransitSetup.cs                          # RabbitMQ kuyruk yapilandirmasi, exponential retry ve concurrency limitleri (Faz 3)
 │   │   └── PipelineStateTracker.cs                      # 15sn PeriodicTimer heartbeat + RabbitMQ kuyruk sorgulu zombi tespiti (Faz 3)
 │   └── Storage\
-│       ├── MinioR2StorageProvider.cs                    # Stream bazli S3 / MinIO / Cloudflare R2 yukleme ve presigned URL saglayicisi
+│       ├── StorageRouter.cs                             # LocalFolder / GoogleDrive / MinIO-R2 arasinda stream yonlendirme koprusu (Faz 3.2)
+│       ├── MinioR2StorageProvider.cs                    # Stream bazli S3 / MinIO / Cloudflare R2 yukleme ve stream okuma saglayicisi
 │       ├── GoogleDriveStorageProvider.cs                # OAuth2 ile kullanicinin belirledigi Google Drive klasorune stream yukleme saglayicisi
 │       └── SafeLocalStorageProvider.cs                  # Path.GetFullPath().StartsWith(root) kilidiyle guvenli yerel klasor yazicisi
 ├── Wbtoon.Api\
@@ -341,6 +344,7 @@ src\ai-worker\
 │   │   ├── detector.py                                  # Balon poligonu, cok-satirli paragraf birlestirme (_merge_bubble_lines), harf maskesi ve varyans analizi
 │   │   ├── ocr_router.py                                # Secilen motora gore OCR yonlendirmesi + site filigran/URL koruma filtresi (is_watermark_or_url_text)
 │   │   ├── style_analyzer.py                            # [Faz 3.4] Harf maskesinden fg_rgb, degrade, stroke_rgb/width, Bold/Italic/aci ve 6 konteyner sinifi cikarimi
+│   │   ├── style_renderer.py                            # [Faz 3.4] 2x supersampled RGBA kontur, degrade, golge, dis isima ve acisal dondurme motoru
 │   │   ├── font_matcher.py                              # [Faz 3.4] Gorsel stil vektoru + LLM style_hint ile 8 Turkce OFL font arketipi eslestirici
 │   │   ├── inpainter.py                                 # Duz-Balon <2ms dolgu + LaMa ONNX (baloncuksuz metinde yalnizca harf iskelet maskesiyle)
 │   │   ├── typesetter.py                                # 2x RGBA supersampled renkli/konturlu/egimli/golgeli/isimli Turkce dizgi ve katman JSON'u
@@ -386,9 +390,12 @@ src\web-desktop\
 │   │       ├── api-client.service.ts                    # Backend URL (Bulut / Yerel), sayfa yukleme, bolum ve depolama istemcisi
 │   │       ├── signalr.service.ts                       # /hubs/pipeline grup aboneligi ve canli JobProgressUpdated Signal'lari
 │   │       ├── settings.service.ts                      # 6 asamali model ayarlari, canli /models arama ve baglanti testi
+│   │       ├── glossary-queue.service.ts                # Seri sozlugu, 3-yonlu depolama, heartbeat isleri ve indirme kuyrugu istemcisi
 │   │       └── diagnostic-log.service.ts                # Trace/Telemetry/Exception sorgulari ve istemci olay raporu
 │   └── features\
 │       ├── library\library.component.ts                 # Kayitli seri/bolum listesi ve arama
+│       ├── glossary\glossary.component.ts               # Seri kelime havuzu CRUD, kilitli guard terimleri, JSON ic/dis aktarim & 3-yonlu depolama
+│       ├── queue\queue.component.ts                     # Heartbeat isleri, zombi kurtarma ve duraklat/devam/tekrar indirme kuyrugu
 │       ├── reader\
 │       │   ├── webtoon-viewer.component.ts              # 0px bosluklu dikey okuyucu + Orijinal/Turkce/Yan Yana + balon katman denetleyicisi
 │       │   └── translate-studio.component.ts            # Surukle-birak yukleyici + canli SignalR ilerleme + anlik render onizleme

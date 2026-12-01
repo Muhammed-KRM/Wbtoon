@@ -26,6 +26,8 @@ describe('App', () => {
     expect(compiled.querySelector('h1')?.textContent).toContain('Wbtoon AI Studio');
     expect(compiled.textContent).toContain('Çeviri Stüdyosu');
     expect(compiled.textContent).toContain('Kütüphane');
+    expect(compiled.textContent).toContain('Sözlük & Depolama');
+    expect(compiled.textContent).toContain('Kuyruk & İşler');
     expect(compiled.textContent).toContain('AI & Proxy Ayarları');
     expect(compiled.textContent).toContain('DB Log & Trace');
   });

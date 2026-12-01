@@ -1,4 +1,5 @@
 using Microsoft.EntityFrameworkCore;
+using Microsoft.EntityFrameworkCore.ChangeTracking;
 using Wbtoon.Domain.Entities;
 
 namespace Wbtoon.Infrastructure.Persistence;
@@ -63,6 +64,17 @@ public sealed class AppDbContext(DbContextOptions<AppDbContext> options) : DbCon
             e.Property(x => x.Id).ValueGeneratedNever();
             e.Property(x => x.SourceTerm).HasMaxLength(200);
             e.Property(x => x.TargetTerm).HasMaxLength(200);
+            var embeddingComparer = new ValueComparer<float[]?>(
+                (a, b) => a == b || (a != null && b != null && a.SequenceEqual(b)),
+                v => v == null ? 0 : v.Aggregate(0, (acc, f) => HashCode.Combine(acc, f.GetHashCode())),
+                v => v == null ? null : v.ToArray());
+
+            e.Property(x => x.Embedding)
+                .HasColumnType("vector(384)")
+                .HasConversion(
+                    v => v == null ? null : new Pgvector.Vector(v),
+                    v => v == null ? null : v.ToArray())
+                .Metadata.SetValueComparer(embeddingComparer);
             e.HasIndex(x => new { x.SeriesId, x.SourceTerm }).IsUnique();
             e.HasOne(x => x.Series).WithMany(s => s.GlossaryTerms).HasForeignKey(x => x.SeriesId).OnDelete(DeleteBehavior.Cascade);
         });
@@ -73,6 +85,7 @@ public sealed class AppDbContext(DbContextOptions<AppDbContext> options) : DbCon
             e.Property(x => x.Id).ValueGeneratedNever();
             e.Property(x => x.ModelSnapshotJson).HasColumnType("jsonb");
             e.HasIndex(x => x.TraceId);
+            e.HasIndex(x => new { x.Status, x.LastHeartbeatAt });
             e.HasOne(x => x.Chapter).WithMany(c => c.Jobs).HasForeignKey(x => x.ChapterId).OnDelete(DeleteBehavior.Cascade);
         });
 
@@ -80,6 +93,8 @@ public sealed class AppDbContext(DbContextOptions<AppDbContext> options) : DbCon
         {
             e.HasKey(x => x.Id);
             e.Property(x => x.Id).ValueGeneratedNever();
+            e.Property(x => x.SeriesTitle).HasMaxLength(300);
+            e.Property(x => x.PageUrlsJson).HasColumnType("jsonb");
             e.HasIndex(x => new { x.UserId, x.Status });
         });
 

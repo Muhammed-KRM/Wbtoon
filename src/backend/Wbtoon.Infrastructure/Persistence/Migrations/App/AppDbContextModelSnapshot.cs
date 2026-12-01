@@ -4,6 +4,7 @@ using Microsoft.EntityFrameworkCore;
 using Microsoft.EntityFrameworkCore.Infrastructure;
 using Microsoft.EntityFrameworkCore.Storage.ValueConversion;
 using Npgsql.EntityFrameworkCore.PostgreSQL.Metadata;
+using Pgvector;
 using Wbtoon.Infrastructure.Persistence;
 
 #nullable disable
@@ -134,18 +135,42 @@ namespace Wbtoon.Infrastructure.Persistence.Migrations.App
                     b.Property<Guid>("ChapterId")
                         .HasColumnType("uuid");
 
+                    b.Property<decimal>("ChapterNumber")
+                        .HasColumnType("numeric");
+
                     b.Property<DateTimeOffset>("CreatedAt")
                         .HasColumnType("timestamp with time zone");
+
+                    b.Property<bool>("IsPaused")
+                        .HasColumnType("boolean");
 
                     b.Property<string>("LastError")
                         .HasColumnType("text");
 
+                    b.Property<string>("PageUrlsJson")
+                        .IsRequired()
+                        .HasColumnType("jsonb");
+
                     b.Property<int>("RetryCount")
                         .HasColumnType("integer");
+
+                    b.Property<Guid?>("SeriesId")
+                        .HasColumnType("uuid");
+
+                    b.Property<string>("SeriesTitle")
+                        .IsRequired()
+                        .HasMaxLength(300)
+                        .HasColumnType("character varying(300)");
+
+                    b.Property<string>("SourceUrl")
+                        .HasColumnType("text");
 
                     b.Property<string>("Status")
                         .IsRequired()
                         .HasColumnType("text");
+
+                    b.Property<DateTimeOffset>("UpdatedAt")
+                        .HasColumnType("timestamp with time zone");
 
                     b.Property<Guid>("UserId")
                         .HasColumnType("uuid");
@@ -165,6 +190,9 @@ namespace Wbtoon.Infrastructure.Persistence.Migrations.App
                     b.Property<string>("Category")
                         .IsRequired()
                         .HasColumnType("text");
+
+                    b.Property<Vector>("Embedding")
+                        .HasColumnType("vector(384)");
 
                     b.Property<bool>("IsLocked")
                         .HasColumnType("boolean");
@@ -299,6 +327,12 @@ namespace Wbtoon.Infrastructure.Persistence.Migrations.App
                     b.Property<string>("ErrorMessage")
                         .HasColumnType("text");
 
+                    b.Property<bool>("IsPaused")
+                        .HasColumnType("boolean");
+
+                    b.Property<DateTimeOffset?>("LastHeartbeatAt")
+                        .HasColumnType("timestamp with time zone");
+
                     b.Property<string>("ModelSnapshotJson")
                         .HasColumnType("jsonb");
 
@@ -306,6 +340,9 @@ namespace Wbtoon.Infrastructure.Persistence.Migrations.App
                         .HasColumnType("integer");
 
                     b.Property<int>("ProgressPercent")
+                        .HasColumnType("integer");
+
+                    b.Property<int>("RetryCount")
                         .HasColumnType("integer");
 
                     b.Property<int>("Status")
@@ -322,6 +359,8 @@ namespace Wbtoon.Infrastructure.Persistence.Migrations.App
                     b.HasIndex("ChapterId");
 
                     b.HasIndex("TraceId");
+
+                    b.HasIndex("Status", "LastHeartbeatAt");
 
                     b.ToTable("TranslationJobs");
                 });

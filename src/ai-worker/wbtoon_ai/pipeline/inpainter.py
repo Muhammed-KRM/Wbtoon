@@ -29,6 +29,7 @@ class _BlockGeom:
     bg_rgb: tuple[int, int, int]
     is_solid_bubble: bool
     bubble_mask_bbox: tuple[int, int, int, int] | None
+    container_type: str = "speech_bubble"
 
 
 def _extract_block_geom(block: TextBlock | TranslatedBlockInput) -> _BlockGeom:
@@ -43,12 +44,15 @@ def _extract_block_geom(block: TextBlock | TranslatedBlockInput) -> _BlockGeom:
     mask_bbox: tuple[int, int, int, int] | None = None
     if mask_raw is not None and len(mask_raw) >= 4:
         mask_bbox = (int(mask_raw[0]), int(mask_raw[1]), int(mask_raw[2]), int(mask_raw[3]))
+    style = getattr(block, "style", None)
+    container = getattr(style, "container_type", "speech_bubble") if style is not None else "speech_bubble"
     return _BlockGeom(
         bbox=(bx, by, max(1, bw), max(1, bh)),
         polygon=list(block.polygon),
         bg_rgb=bg_rgb,
         is_solid_bubble=bool(block.is_solid_bubble),
         bubble_mask_bbox=mask_bbox,
+        container_type=container,
     )
 
 
@@ -146,15 +150,16 @@ def _build_text_mask(
     width: int,
     height: int,
     dilate_px: int = 5,
+    roi_rgb: np.ndarray | None = None,
 ) -> np.ndarray:
-    """Build a slightly dilated binary inpainting mask in ROI coordinates."""
-    mask = np.zeros((height, width), dtype=np.uint8)
+    """Build a slightly dilated binary inpainting mask (glyph-skeleton-only for bubble-less text)."""
+    poly_mask = np.zeros((height, width), dtype=np.uint8)
     if len(geom.polygon) >= 3:
         pts = np.array(
             [[round(p.x - offset_x), round(p.y - offset_y)] for p in geom.polygon],
             dtype=np.int32,
         )
-        cv2.fillPoly(mask, [pts], 255)
+        cv2.fillPoly(poly_mask, [pts], 255)
     else:
         bx, by, bw, bh = geom.bbox
         x0 = max(0, bx - offset_x)
@@ -162,10 +167,24 @@ def _build_text_mask(
         x1 = min(width, bx - offset_x + bw)
         y1 = min(height, by - offset_y + bh)
         if x1 > x0 and y1 > y0:
-            mask[y0:y1, x0:x1] = 255
+            poly_mask[y0:y1, x0:x1] = 255
+
+    mask = poly_mask
+    if geom.container_type == "free_text_or_sfx" and roi_rgb is not None and np.any(poly_mask):
+        gray = cv2.cvtColor(roi_rgb, cv2.COLOR_RGB2GRAY)
+        adaptive = cv2.adaptiveThreshold(
+            gray, 255, cv2.ADAPTIVE_THRESH_GAUSSIAN_C, cv2.THRESH_BINARY_INV, 15, 8
+        )
+        bright = (gray >= 220).astype(np.uint8) * 255
+        edges = cv2.Canny(gray, 90, 200)
+        glyph = cv2.bitwise_and(cv2.bitwise_or(cv2.bitwise_or(adaptive, bright), edges), poly_mask)
+        if int(np.count_nonzero(glyph)) >= 12:
+            close_k = np.ones((3, 3), dtype=np.uint8)
+            mask = cv2.morphologyEx(glyph, cv2.MORPH_CLOSE, close_k, iterations=1)
 
     if dilate_px > 0:
-        k = dilate_px * 2 + 1
+        eff_dilate = 3 if geom.container_type == "free_text_or_sfx" else dilate_px
+        k = eff_dilate * 2 + 1
         kernel = cv2.getStructuringElement(cv2.MORPH_ELLIPSE, (k, k))
         mask = cv2.dilate(mask, kernel, iterations=1)
     return mask
@@ -202,7 +221,10 @@ def _inpaint_textured_telea(
         return
 
     roi = canvas[ry : ry + rh, rx : rx + rw]
-    mask = _build_text_mask(geom, offset_x=rx, offset_y=ry, width=rw, height=rh, dilate_px=5)
+    roi_rgb = cv2.cvtColor(roi, cv2.COLOR_BGR2RGB) if color_order == "BGR" else roi
+    mask = _build_text_mask(
+        geom, offset_x=rx, offset_y=ry, width=rw, height=rh, dilate_px=5, roi_rgb=roi_rgb
+    )
     if not np.any(mask):
         return
 
@@ -256,7 +278,9 @@ def _inpaint_textured_lama(
 
     roi = canvas[y0:y1, x0:x1]
     roi_rgb = cv2.cvtColor(roi, cv2.COLOR_BGR2RGB) if color_order == "BGR" else roi
-    mask = _build_text_mask(geom, offset_x=x0, offset_y=y0, width=rw, height=rh, dilate_px=5)
+    mask = _build_text_mask(
+        geom, offset_x=x0, offset_y=y0, width=rw, height=rh, dilate_px=5, roi_rgb=roi_rgb
+    )
     if not np.any(mask):
         return
 

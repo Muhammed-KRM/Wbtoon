@@ -177,7 +177,7 @@ public sealed partial class UnifiedLlmClient(
         var content = firstChoice.GetProperty("message").GetProperty("content").GetString() ?? string.Empty;
         var cleaned = StripReasoningAndJsonFences(content);
 
-        if (!TryParseTranslationsJson(cleaned, out var parsedBlocks) ||
+        if (!TryParseTranslationsJson(cleaned, out var parsedBlocks, out var candidates) ||
             (finishReason == "length" && parsedBlocks.Count < request.Blocks.Count))
         {
             var msg = finishReason == "length"
@@ -191,12 +191,16 @@ public sealed partial class UnifiedLlmClient(
         }
 
         return new LlmTranslationResult(
-            parsedBlocks, provider, modelId, usedFallback, retriedWithoutOptionalParams, tokensIn, tokensOut, latencyMs, finishReason);
+            parsedBlocks, provider, modelId, usedFallback, retriedWithoutOptionalParams, tokensIn, tokensOut, latencyMs, finishReason, candidates);
     }
 
-    private static bool TryParseTranslationsJson(string cleanedJson, out List<TranslatedDialogueBlock> blocks)
+    private static bool TryParseTranslationsJson(
+        string cleanedJson,
+        out List<TranslatedDialogueBlock> blocks,
+        out List<GlossaryCandidateDto> candidates)
     {
         blocks = [];
+        candidates = [];
         try
         {
             using var doc = JsonDocument.Parse(cleanedJson);
@@ -206,6 +210,23 @@ public sealed partial class UnifiedLlmClient(
                 trProp.ValueKind == JsonValueKind.Array)
             {
                 arrayEl = trProp;
+                if (doc.RootElement.TryGetProperty("glossaryCandidates", out var candProp) &&
+                    candProp.ValueKind == JsonValueKind.Array)
+                {
+                    foreach (var cand in candProp.EnumerateArray())
+                    {
+                        var srcTerm = cand.TryGetProperty("sourceTerm", out var sEl) ? sEl.GetString() : null;
+                        var dstTerm = cand.TryGetProperty("targetTerm", out var tEl) ? tEl.GetString() : null;
+                        var cat = cand.TryGetProperty("category", out var cEl) ? cEl.GetString() : null;
+                        if (!string.IsNullOrWhiteSpace(srcTerm) && !string.IsNullOrWhiteSpace(dstTerm))
+                        {
+                            candidates.Add(new GlossaryCandidateDto(
+                                srcTerm.Trim(),
+                                dstTerm.Trim(),
+                                string.IsNullOrWhiteSpace(cat) ? "Character" : cat.Trim()));
+                        }
+                    }
+                }
             }
             else if (doc.RootElement.ValueKind == JsonValueKind.Array)
             {
@@ -228,7 +249,8 @@ public sealed partial class UnifiedLlmClient(
 
                 double? confidence = item.TryGetProperty("confidence", out var cEl) && cEl.ValueKind == JsonValueKind.Number ? cEl.GetDouble() : null;
                 var notes = item.TryGetProperty("notes", out var nEl) ? nEl.GetString() : null;
-                blocks.Add(new TranslatedDialogueBlock(id, text, confidence, notes));
+                var styleHint = item.TryGetProperty("styleHint", out var shEl) ? shEl.GetString() : null;
+                blocks.Add(new TranslatedDialogueBlock(id, text, confidence, notes, styleHint));
             }
 
             return true;
@@ -275,8 +297,8 @@ public sealed partial class UnifiedLlmClient(
 
         var sb = new StringBuilder();
         sb.AppendLine($"You are a professional webtoon translator targeting '{request.TargetLang}'. {stageInstruction}");
-        sb.AppendLine("Return ONLY valid JSON matching: {\"translations\":[{\"id\":\"...\",\"translatedText\":\"...\"}]}.");
-        sb.AppendLine("Preserve block order and exact ids. Do not include commentary or markdown fences.");
+        sb.AppendLine("Return ONLY valid JSON matching: {\"translations\":[{\"id\":\"...\",\"translatedText\":\"...\",\"styleHint\":\"normal|shout|whisper|system|narration|handwritten|demonic|sfx\"}],\"glossaryCandidates\":[{\"sourceTerm\":\"...\",\"targetTerm\":\"...\",\"category\":\"Character|Skill|Place|Sect\"}]}.");
+        sb.AppendLine("Preserve block order and exact ids. Keep mandatory glossary translations exact. Do not include commentary or markdown fences.");
 
         if (request.GlossaryTerms is { Count: > 0 })
         {

@@ -20,6 +20,7 @@ from wbtoon_ai.pipeline.detector import TextDetector
 from wbtoon_ai.pipeline.inpainter import HybridInpainter
 from wbtoon_ai.pipeline.ocr_router import OcrRouter, is_watermark_or_url_text
 from wbtoon_ai.pipeline.stitcher import SmartStitcher, slice_back_to_pages
+from wbtoon_ai.pipeline.style_analyzer import StyleAnalyzer
 from wbtoon_ai.pipeline.typesetter import TurkishTypesetter
 from wbtoon_ai.schemas import (
     AnalyzeRequest,
@@ -141,6 +142,7 @@ class PipelineOrchestrator:
         ocr_router: OcrRouter | None = None,
         inpainter: HybridInpainter | None = None,
         typesetter: TurkishTypesetter | None = None,
+        style_analyzer: StyleAnalyzer | None = None,
     ) -> None:
         self.config = config or WorkerConfig.from_env()
         self.vram_manager = vram_manager or VramBudgetManager(
@@ -168,6 +170,7 @@ class PipelineOrchestrator:
             color_order="RGB",
         )
         self.typesetter = typesetter or TurkishTypesetter(color_order="RGB")
+        self.style_analyzer = style_analyzer or StyleAnalyzer(color_order="RGB")
 
     @trace_step(service_name="Wbtoon.AiWorker")
     def _decode_pages(
@@ -236,7 +239,8 @@ class PipelineOrchestrator:
                     model_id=request.ocr_model,
                     trace=trace,
                 )
-                for block in recognized:
+                styled = self.style_analyzer.analyze_blocks(seg_img, recognized, trace=trace)
+                for block in styled:
                     if is_watermark_or_url_text(block.text, block.bbox, block.line_count):
                         skipped_watermarks += 1
                         continue

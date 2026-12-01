@@ -11,7 +11,17 @@ import numpy as np
 from PIL import Image, ImageDraw, ImageFont
 
 from wbtoon_ai.core.tracer import TraceCollector, trace_step
-from wbtoon_ai.schemas import TextBlock, TextLayerDto, TranslatedBlockInput
+from wbtoon_ai.pipeline.font_matcher import FontMatcher
+from wbtoon_ai.pipeline.style_renderer import (
+    _rgb_to_hex,
+    render_styled_text_onto_canvas,
+)
+from wbtoon_ai.schemas import (
+    TextBlock,
+    TextLayerDto,
+    TextStyleAttributes,
+    TranslatedBlockInput,
+)
 
 TURKISH_SAMPLE_CHARS = "ğĞüÜşŞıİöÖçÇ"
 
@@ -187,26 +197,34 @@ class TurkishTypesetter:
         max_pt: int = 42,
         stroke_width: int = 2,
         color_order: Literal["RGB", "BGR"] = "RGB",
+        font_matcher: FontMatcher | None = None,
     ) -> None:
         self.font_path = resolve_turkish_font_path(font_path)
         self.min_pt = min_pt
         self.max_pt = max_pt
         self.stroke_width = stroke_width
         self.color_order = color_order
-        self._font_cache: dict[int, ImageFont.FreeTypeFont | ImageFont.ImageFont] = {}
+        self.font_matcher = font_matcher or FontMatcher(custom_font_path=font_path)
+        self._font_cache: dict[tuple[str, int], ImageFont.FreeTypeFont | ImageFont.ImageFont] = {}
 
-    def _load_font(self, size: int) -> ImageFont.FreeTypeFont | ImageFont.ImageFont:
-        cached = self._font_cache.get(size)
+    def _load_font(
+        self,
+        size: int,
+        custom_path: Path | None = None,
+    ) -> ImageFont.FreeTypeFont | ImageFont.ImageFont:
+        resolved = custom_path or self.font_path
+        cache_key = (str(resolved) if resolved else "__default__", size)
+        cached = self._font_cache.get(cache_key)
         if cached is not None:
             return cached
-        if self.font_path is not None:
+        if resolved is not None:
             font: ImageFont.FreeTypeFont | ImageFont.ImageFont = ImageFont.truetype(
-                str(self.font_path),
+                str(resolved),
                 size=size,
             )
         else:
             font = ImageFont.load_default(size=size)
-        self._font_cache[size] = font
+        self._font_cache[cache_key] = font
         return font
 
     def _fit_text(
@@ -215,8 +233,11 @@ class TurkishTypesetter:
         text: str,
         max_width: int,
         max_height: int,
+        font_file: Path | None = None,
+        stroke_width: int | None = None,
     ) -> tuple[int, ImageFont.FreeTypeFont | ImageFont.ImageFont, str, tuple[int, int, int, int]]:
         """Binary-search largest font size in ``[min_pt, max_pt]`` fitting inside box."""
+        effective_stroke = self.stroke_width if stroke_width is None else stroke_width
 
         def _try_size(
             pt: int,
@@ -226,15 +247,15 @@ class TurkishTypesetter:
             str,
             tuple[int, int, int, int],
         ]:
-            font = self._load_font(pt)
-            wrapped = _wrap_text_greedy(draw, text, font, max_width, self.stroke_width)
+            font = self._load_font(pt, custom_path=font_file)
+            wrapped = _wrap_text_greedy(draw, text, font, max_width, effective_stroke)
             spacing = max(2, round(pt * 0.18))
             bbox = draw.multiline_textbbox(
                 (0, 0),
                 wrapped,
                 font=font,
                 spacing=spacing,
-                stroke_width=self.stroke_width,
+                stroke_width=effective_stroke,
                 align="center",
             )
             text_w = bbox[2] - bbox[0]
@@ -296,10 +317,16 @@ class TurkishTypesetter:
                 block_id = block.block_id
                 source_text = block.source_text
                 translated_text = " ".join(block.translated_text.split())
+                style = block.style
+                style_hint = block.style_hint
+                inpaint_tier = "solid_fill" if block.is_solid_bubble else "lama_inpaint"
             else:
                 block_id = block.id
                 source_text = block.text
                 translated_text = " ".join(block.text.split())
+                style = block.style
+                style_hint = None
+                inpaint_tier = "solid_fill" if block.is_solid_bubble else "lama_inpaint"
 
             if not translated_text:
                 continue
@@ -310,6 +337,50 @@ class TurkishTypesetter:
                 img_w=img_w,
                 img_h=img_h,
             )
+
+            use_cloned_style = style is not None and (style.style_explicit or bool(style_hint))
+            if use_cloned_style and style is not None:
+                font_choice = self.font_matcher.resolve(style, style_hint=style_hint)
+                pt, _, wrapped, _ = self._fit_text(
+                    draw,
+                    translated_text,
+                    inner_w,
+                    inner_h,
+                    font_file=font_choice.font_path,
+                    stroke_width=style.stroke_width_px,
+                )
+                font_2x = self._load_font(pt * 2, custom_path=font_choice.font_path)
+                render_styled_text_onto_canvas(
+                    pil_img,
+                    (inner_x, inner_y, inner_w, inner_h),
+                    wrapped,
+                    font_2x,
+                    pt,
+                    style,
+                    synthetic_bold=font_choice.synthetic_bold,
+                    synthetic_italic=font_choice.synthetic_italic,
+                )
+                layers.append(
+                    TextLayerDto(
+                        block_id=block_id,
+                        bbox=[bx, by, max(1, bw), max(1, bh)],
+                        source_text=source_text,
+                        translated_text=translated_text,
+                        font_size=pt,
+                        text_color_hex=_rgb_to_hex(style.fg_rgb),
+                        font_family=font_choice.archetype,
+                        font_weight=style.font_weight,
+                        is_italic=style.is_italic,
+                        stroke_color_hex=_rgb_to_hex(style.stroke_rgb) if style.stroke_rgb else None,
+                        stroke_width=style.stroke_width_px,
+                        gradient_end_hex=_rgb_to_hex(style.gradient_end_rgb) if style.gradient_end_rgb else None,
+                        glow_color_hex=_rgb_to_hex(style.glow_rgb) if style.glow_rgb else None,
+                        rotation_deg=style.rotation_deg,
+                        container_type=style.container_type,
+                        inpaint_tier=inpaint_tier,
+                    )
+                )
+                continue
 
             pt, font, wrapped, text_bbox = self._fit_text(draw, translated_text, inner_w, inner_h)
             text_w = text_bbox[2] - text_bbox[0]
@@ -330,6 +401,7 @@ class TurkishTypesetter:
                 stroke_fill=stroke_rgb,
             )
 
+            default_style = style or TextStyleAttributes()
             layers.append(
                 TextLayerDto(
                     block_id=block_id,
@@ -338,6 +410,11 @@ class TurkishTypesetter:
                     translated_text=translated_text,
                     font_size=pt,
                     text_color_hex=color_hex,
+                    font_family=default_style.style_archetype,
+                    font_weight=default_style.font_weight,
+                    is_italic=default_style.is_italic,
+                    container_type=default_style.container_type,
+                    inpaint_tier=inpaint_tier,
                 )
             )
 

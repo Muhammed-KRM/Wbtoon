@@ -7,6 +7,7 @@ export type PipelineStageType =
   | 'GlossaryQcLlm';
 
 export type TranslationQualityProfile = 'LiveSpeed' | 'StudioQuality';
+export type StorageTargetType = 'LocalFolder' | 'GoogleDrive' | 'CloudR2Minio';
 
 export interface TextLayerItem {
   blockId?: string;
@@ -20,10 +21,25 @@ export interface TextLayerItem {
   font_family?: string;
   fontSize?: number;
   font_size?: number;
+  fontWeight?: string;
+  font_weight?: string;
+  isItalic?: boolean;
+  is_italic?: boolean;
   textColorHex?: string;
   text_color?: string;
-  strokeColorHex?: string;
-  stroke_color?: string;
+  strokeColorHex?: string | null;
+  stroke_color_hex?: string | null;
+  stroke_color?: string | null;
+  strokeWidth?: number;
+  stroke_width?: number;
+  gradientEndHex?: string | null;
+  gradient_end_hex?: string | null;
+  glowColorHex?: string | null;
+  glow_color_hex?: string | null;
+  rotationDeg?: number;
+  rotation_deg?: number;
+  containerType?: string;
+  container_type?: string;
   inpaintTier?: string;
   inpaint_tier?: string;
 }
@@ -35,8 +51,15 @@ export interface NormalizedTextLayer {
   translatedText: string;
   fontFamily: string;
   fontSize: number;
+  fontWeight: string;
+  isItalic: boolean;
   textColor: string;
   strokeColor: string;
+  strokeWidth: number;
+  gradientEndHex: string | null;
+  glowColorHex: string | null;
+  rotationDeg: number;
+  containerType: string;
   inpaintTier: string;
 }
 
@@ -230,16 +253,97 @@ export interface JobProgressEvent {
   receivedAt: string;
 }
 
+export interface SeriesDto {
+  id: string;
+  title: string;
+  sourceLang: string;
+  targetLang: string;
+  sourceUrl: string | null;
+  storageTarget: StorageTargetType;
+  storageFolderRef: string | null;
+  chapterCount: number;
+  glossaryTermCount: number;
+  createdAt: string;
+}
+
+export interface GlossaryTermDto {
+  id: string;
+  seriesId: string;
+  sourceTerm: string;
+  targetTerm: string;
+  category: string;
+  toneOrNotes: string | null;
+  isLocked: boolean;
+  hasEmbedding: boolean;
+  updatedAt: string;
+}
+
+export interface UpsertGlossaryTermRequest {
+  sourceTerm: string;
+  targetTerm: string;
+  category: string;
+  toneOrNotes?: string | null;
+  isLocked: boolean;
+}
+
+export interface TranslationJobDto {
+  id: string;
+  chapterId: string;
+  seriesTitle: string;
+  chapterNumber: number;
+  traceId: string;
+  status: string;
+  profile: string;
+  progressPercent: number;
+  currentStageMessage: string | null;
+  errorMessage: string | null;
+  lastHeartbeatAt: string | null;
+  retryCount: number;
+  isPaused: boolean;
+  createdAt: string;
+  completedAt: string | null;
+}
+
+export interface DownloadQueueItemDto {
+  id: string;
+  seriesId: string | null;
+  seriesTitle: string;
+  chapterId: string;
+  chapterNumber: number;
+  sourceUrl: string | null;
+  captureMode: string;
+  status: string;
+  retryCount: number;
+  isPaused: boolean;
+  lastError: string | null;
+  createdAt: string;
+  updatedAt: string;
+}
+
+export interface EnqueueChapterDownloadItem {
+  seriesTitle: string;
+  chapterNumber: number;
+  sourceUrl?: string | null;
+  captureMode?: string;
+}
+
 export function normalizeTextLayer(raw: TextLayerItem, index: number): NormalizedTextLayer {
   return {
     blockId: raw.blockId ?? raw.block_id ?? `block_${index}`,
     bbox: raw.bbox ?? [0, 0, 0, 0],
     sourceText: raw.sourceText ?? raw.source_text ?? '',
     translatedText: raw.translatedText ?? raw.translated_text ?? '',
-    fontFamily: raw.fontFamily ?? raw.font_family ?? 'Comic Sans',
+    fontFamily: raw.fontFamily ?? raw.font_family ?? 'dialogue_sans',
     fontSize: raw.fontSize ?? raw.font_size ?? 18,
+    fontWeight: raw.fontWeight ?? raw.font_weight ?? 'regular',
+    isItalic: raw.isItalic ?? raw.is_italic ?? false,
     textColor: raw.textColorHex ?? raw.text_color ?? '#111111',
-    strokeColor: raw.strokeColorHex ?? raw.stroke_color ?? '#FFFFFF',
-    inpaintTier: raw.inpaintTier ?? raw.inpaint_tier ?? 'SolidFill',
+    strokeColor: raw.strokeColorHex ?? raw.stroke_color_hex ?? raw.stroke_color ?? '#FFFFFF',
+    strokeWidth: raw.strokeWidth ?? raw.stroke_width ?? 0,
+    gradientEndHex: raw.gradientEndHex ?? raw.gradient_end_hex ?? null,
+    glowColorHex: raw.glowColorHex ?? raw.glow_color_hex ?? null,
+    rotationDeg: raw.rotationDeg ?? raw.rotation_deg ?? 0,
+    containerType: raw.containerType ?? raw.container_type ?? 'speech_bubble',
+    inpaintTier: raw.inpaintTier ?? raw.inpaint_tier ?? 'solid_fill',
   };
 }

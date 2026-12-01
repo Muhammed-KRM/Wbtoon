@@ -11,7 +11,13 @@ public sealed record TranslatedDialogueBlock(
     string Id,
     string TranslatedText,
     double? Confidence = null,
-    string? Notes = null);
+    string? Notes = null,
+    string? StyleHint = null);
+
+public sealed record GlossaryCandidateDto(
+    string SourceTerm,
+    string TargetTerm,
+    string Category = "Character");
 
 public sealed record LlmTranslationRequest(
     Guid UserId,
@@ -31,7 +37,8 @@ public sealed record LlmTranslationResult(
     int TokensIn,
     int TokensOut,
     int LatencyMs,
-    string? FinishReason);
+    string? FinishReason,
+    IReadOnlyList<GlossaryCandidateDto>? GlossaryCandidates = null);
 
 public interface ILlmTranslationClient
 {

@@ -121,8 +121,24 @@ export type ReaderViewMode = 'translated' | 'original' | 'split';
               <p class="mono-box highlight">{{ layer.translatedText }}</p>
             </div>
             <div class="meta-pills">
+              <span>Konteyner: {{ layer.containerType }}</span>
+              <span>Arketip: {{ layer.fontFamily }}</span>
+              <span>Ağırlık: {{ layer.fontWeight }}{{ layer.isItalic ? ' / İtalik' : '' }}</span>
               <span>Font: {{ layer.fontSize }}px</span>
-              <span>Katman: {{ layer.inpaintTier }}</span>
+              <span class="swatch-pill">
+                <i class="swatch" [style.background]="layer.textColor"></i>
+                {{ layer.textColor }}
+              </span>
+              @if (layer.strokeWidth > 0) {
+                <span class="swatch-pill">
+                  <i class="swatch" [style.background]="layer.strokeColor"></i>
+                  Kontur {{ layer.strokeWidth }}px
+                </span>
+              }
+              @if (layer.rotationDeg !== 0) {
+                <span>Açı: {{ layer.rotationDeg }}°</span>
+              }
+              <span>Temizlik: {{ layer.inpaintTier }}</span>
               <span>BBox: [{{ layer.bbox.join(', ') }}]</span>
             </div>
           </aside>
@@ -303,6 +319,18 @@ export type ReaderViewMode = 'translated' | 'original' | 'split';
         padding: 0.2rem 0.5rem;
         border-radius: 6px;
         background: #1e293b;
+      }
+      .swatch-pill {
+        display: inline-flex;
+        align-items: center;
+        gap: 0.35rem;
+      }
+      .swatch {
+        display: inline-block;
+        width: 10px;
+        height: 10px;
+        border-radius: 2px;
+        border: 1px solid rgba(255, 255, 255, 0.45);
       }
     `,
   ],

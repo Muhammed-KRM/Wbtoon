@@ -21,7 +21,7 @@ public sealed class AiSettingsAndLiveProxyIntegrationTests
     public async Task SettingsService_PersistsEncryptedConfigToPostgres_AndMasksGetDto()
     {
         var services = new ServiceCollection();
-        services.AddDbContext<AppDbContext>(opt => opt.UseNpgsql(ConnStr));
+        services.AddDbContext<AppDbContext>(opt => opt.UseNpgsql(ConnStr, n => n.UseVector()));
         services.AddDbContext<LogDbContext>(opt => opt.UseNpgsql(ConnStr));
         services.AddDataProtection();
         services.AddMemoryCache();

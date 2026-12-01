@@ -2,7 +2,9 @@ using FluentValidation;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
+using StackExchange.Redis;
 using Wbtoon.Application.Interfaces;
+using Wbtoon.Application.Services;
 using Wbtoon.Application.Validators;
 using Wbtoon.Infrastructure.AI;
 using Wbtoon.Infrastructure.Diagnostics;
@@ -50,8 +52,27 @@ public static class DependencyInjection
                 sp.GetRequiredService<IHttpClientFactory>(),
                 sp.GetRequiredService<IDiagnosticTracer>()));
         services.AddScoped<ILlmTranslationClient, UnifiedLlmClient>();
-        services.AddSingleton<IStorageProvider>(sp =>
+
+        services.AddSingleton<SafeLocalStorageProvider>(sp =>
             new SafeLocalStorageProvider(sp.GetRequiredService<IConfiguration>()));
+        services.AddSingleton<IStorageProvider>(sp => sp.GetRequiredService<SafeLocalStorageProvider>());
+        services.AddSingleton<MinioR2StorageProvider>(sp =>
+            new MinioR2StorageProvider(sp.GetRequiredService<IConfiguration>()));
+        services.AddSingleton<GoogleDriveStorageProvider>(sp =>
+            new GoogleDriveStorageProvider(sp.GetRequiredService<IHttpClientFactory>(), sp.GetRequiredService<IConfiguration>()));
+        services.AddSingleton<IStorageRouter, StorageRouter>();
+
+        services.AddSingleton<IGlossaryGuardService, DeterministicGlossaryGuard>();
+        services.AddScoped<IGlossaryService, GlossaryRetrievalService>();
+        services.AddScoped<IPipelineStateTracker>(sp =>
+            new PipelineStateTracker(
+                sp.GetRequiredService<AppDbContext>(),
+                sp.GetRequiredService<IPipelineProgressNotifier>(),
+                sp.GetRequiredService<IDiagnosticTracer>(),
+                sp.GetService<IConnectionMultiplexer>()));
+        services.AddScoped<IBatchDownloadOrchestrator, BatchDownloadOrchestrator>();
+        services.AddScoped<ConsumerFailureGuard>();
+
         services.AddScoped<IAiWorkerClient>(sp =>
             new PythonAiWorkerClient(
                 sp.GetRequiredService<IHttpClientFactory>(),
@@ -67,7 +88,11 @@ public static class DependencyInjection
                 sp.GetRequiredService<IStorageProvider>(),
                 sp.GetRequiredService<IDiagnosticTracer>(),
                 sp.GetRequiredService<IPipelineProgressNotifier>(),
-                sp.GetRequiredService<IAiProviderSettingsService>()));
+                sp.GetRequiredService<IAiProviderSettingsService>(),
+                sp.GetRequiredService<IGlossaryService>(),
+                sp.GetRequiredService<IGlossaryGuardService>(),
+                sp.GetRequiredService<IStorageRouter>(),
+                sp.GetRequiredService<IPipelineStateTracker>()));
 
         if (registerBackgroundLogFlusher)
         {

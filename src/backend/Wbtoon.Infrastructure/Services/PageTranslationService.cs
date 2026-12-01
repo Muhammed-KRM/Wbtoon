@@ -4,6 +4,7 @@ using System.Text;
 using System.Text.Json;
 using Microsoft.Extensions.DependencyInjection;
 using Wbtoon.Application.Interfaces;
+using Wbtoon.Application.Services;
 using Wbtoon.Domain.Entities;
 using Wbtoon.Domain.Enums;
 using Wbtoon.Infrastructure.Messaging;
@@ -22,6 +23,10 @@ public sealed class PageTranslationService : IPageTranslationService
     private readonly IDiagnosticTracer _tracer;
     private readonly IPipelineProgressNotifier _notifier;
     private readonly IAiProviderSettingsService? _settingsService;
+    private readonly IGlossaryService? _glossaryService;
+    private readonly IGlossaryGuardService? _glossaryGuard;
+    private readonly IStorageRouter? _storageRouter;
+    private readonly IPipelineStateTracker? _stateTracker;
 
     [ActivatorUtilitiesConstructor]
     public PageTranslationService(
@@ -31,8 +36,23 @@ public sealed class PageTranslationService : IPageTranslationService
         IStorageProvider storage,
         IDiagnosticTracer tracer,
         IPipelineProgressNotifier? notifier = null,
-        IAiProviderSettingsService? settingsService = null)
-        : this(new EfPageTranslationStore(db), aiWorker, llmClient, storage, tracer, notifier, settingsService)
+        IAiProviderSettingsService? settingsService = null,
+        IGlossaryService? glossaryService = null,
+        IGlossaryGuardService? glossaryGuard = null,
+        IStorageRouter? storageRouter = null,
+        IPipelineStateTracker? stateTracker = null)
+        : this(
+            new EfPageTranslationStore(db),
+            aiWorker,
+            llmClient,
+            storage,
+            tracer,
+            notifier,
+            settingsService,
+            glossaryService,
+            glossaryGuard,
+            storageRouter,
+            stateTracker)
     {
     }
 
@@ -43,7 +63,11 @@ public sealed class PageTranslationService : IPageTranslationService
         IStorageProvider storage,
         IDiagnosticTracer tracer,
         IPipelineProgressNotifier? notifier = null,
-        IAiProviderSettingsService? settingsService = null)
+        IAiProviderSettingsService? settingsService = null,
+        IGlossaryService? glossaryService = null,
+        IGlossaryGuardService? glossaryGuard = null,
+        IStorageRouter? storageRouter = null,
+        IPipelineStateTracker? stateTracker = null)
     {
         _store = store;
         _aiWorker = aiWorker;
@@ -52,6 +76,10 @@ public sealed class PageTranslationService : IPageTranslationService
         _tracer = tracer;
         _notifier = notifier ?? NullPipelineProgressNotifier.Instance;
         _settingsService = settingsService;
+        _glossaryService = glossaryService;
+        _glossaryGuard = glossaryGuard;
+        _storageRouter = storageRouter;
+        _stateTracker = stateTracker;
     }
 
     public async Task<TranslatePagesResponseDto> TranslatePagesAsync(TranslatePagesRequest request, CancellationToken ct = default)
@@ -101,9 +129,10 @@ public sealed class PageTranslationService : IPageTranslationService
         await _store.TouchCacheHitAsync(cached.CacheKey, DateTimeOffset.UtcNow, ct);
         var payload = JsonSerializer.Deserialize<CachedChapterPayload>(cached.TranslatedBlocksJson, JsonOptions);
         var pages = payload?.Pages ?? [];
-        var seriesId = await _store.EnsureUserAndSeriesAsync(request.UserId, request.SeriesTitle, request.SourceLang, request.TargetLang, ct);
+        var seriesInfo = await _store.EnsureUserAndSeriesWithStorageAsync(
+            request.UserId, request.SeriesTitle, request.SourceLang, request.TargetLang, ct);
         var chapterId = await _store.PersistCompletedChapterAsync(new PersistChapterRecord(
-            request.UserId, seriesId, Guid.NewGuid(), jobId, traceId, request.ChapterNumber,
+            request.UserId, seriesInfo.SeriesId, Guid.NewGuid(), jobId, traceId, request.ChapterNumber,
             request.SeriesTitle, request.SourceLang, request.TargetLang, request.Profile, payload?.ModelUsed ?? "ImageHashCache", pages), ct);
 
         sw.Stop();
@@ -116,53 +145,67 @@ public sealed class PageTranslationService : IPageTranslationService
         await _notifier.NotifyJobProgressAsync(jobId, request.UserId, "Completed", 100, "Loaded translated pages from SHA-256 cache.", ct);
         if (request.TraceId is null || request.TraceId == Guid.Empty) _tracer.CompleteTrace(traceId, "Success", sw.ElapsedMilliseconds);
 
-        return new TranslatePagesResponseDto(jobId, traceId, seriesId, chapterId, CacheHit: true, "Completed", payload?.ModelUsed, pages);
+        return new TranslatePagesResponseDto(jobId, traceId, seriesInfo.SeriesId, chapterId, CacheHit: true, "Completed", payload?.ModelUsed, pages);
     }
 
     private async Task<TranslatePagesResponseDto> HandleCacheMissAsync(
         TranslatePagesRequest request, List<UploadedPageInput> orderedPages, List<string> pageHashes,
         string chapterSha256, string cacheKey, Guid traceId, Guid jobId, Stopwatch sw, CancellationToken ct)
     {
+        var seriesInfo = await _store.EnsureUserAndSeriesWithStorageAsync(
+            request.UserId, request.SeriesTitle, request.SourceLang, request.TargetLang, ct);
         var (detectModel, ocrModel, inpaintModel) = await ResolveVisionModelsAsync(request.UserId, ct);
         var pagesBase64 = await EncodePagesBase64Async(orderedPages, ct);
 
-        await _notifier.NotifyJobProgressAsync(jobId, request.UserId, "Detecting/OCR", 20, "Running bubble detection and OCR...", ct);
+        await NotifyHeartbeatAsync(jobId, request.UserId, JobStatus.Detecting, 20, "Running bubble detection, OCR, and style cloning...", ct, "Detecting/OCR");
         var analyzeResult = await _aiWorker.AnalyzeAsync(traceId, pagesBase64, request.SourceLang, detectModel, ocrModel, ct);
         var detectedBlocks = analyzeResult.GetTextBlocks();
         _tracer.RecordStageTelemetry(new StageTelemetryRecord(
             traceId, jobId, 0, "DetectAndOcr", $"{detectModel}+{ocrModel}", detectedBlocks.Count, false, 0, 0,
             (int)Math.Round(analyzeResult.GetStageMetrics().Sum(m => m.DurationMs))));
 
-        await _notifier.NotifyJobProgressAsync(jobId, request.UserId, "Translating", 55, "Translating detected dialogue blocks...", ct);
-        var llmStage = request.Profile == TranslationQualityProfile.LiveSpeed ? PipelineStageType.LiveLlm : PipelineStageType.StudioLlm;
+        await NotifyHeartbeatAsync(jobId, request.UserId, JobStatus.Translating, 55, "Retrieving glossary and translating dialogue...", ct);
         var orderedBlocks = detectedBlocks.Where(b => !string.IsNullOrWhiteSpace(b.Text)).OrderBy(b => b.ReadingOrder).ToList();
-        var llmResult = orderedBlocks.Count > 0
+        var dialogueInputs = orderedBlocks.Select(b => new DialogueBlockInput(
+            b.Id, b.Text, string.IsNullOrWhiteSpace(b.Lang) || b.Lang == "unknown" ? request.SourceLang : b.Lang)).ToList();
+
+        var glossaryTerms = _glossaryService is not null && dialogueInputs.Count > 0
+            ? await _glossaryService.RetrieveRelevantTermsAsync(
+                seriesInfo.SeriesId, dialogueInputs.Select(d => d.SourceText).ToList(), 40, null, ct)
+            : null;
+
+        var llmStage = request.Profile == TranslationQualityProfile.LiveSpeed ? PipelineStageType.LiveLlm : PipelineStageType.StudioLlm;
+        var llmResult = dialogueInputs.Count > 0
             ? await _llmClient.TranslateBatchAsync(new LlmTranslationRequest(
-                request.UserId, traceId, llmStage,
-                orderedBlocks.Select(b => new DialogueBlockInput(
-                    b.Id, b.Text, string.IsNullOrWhiteSpace(b.Lang) || b.Lang == "unknown" ? request.SourceLang : b.Lang)).ToList(),
-                request.TargetLang), ct)
+                request.UserId, traceId, llmStage, dialogueInputs, request.TargetLang, glossaryTerms, request.SeriesTitle), ct)
             : new LlmTranslationResult([], string.Empty, string.Empty, false, false, 0, 0, 0, "stop");
+
+        var finalBlocks = await ApplyGlossaryGuardAndSaveCandidatesAsync(
+            seriesInfo.SeriesId, traceId, dialogueInputs, llmResult, ct);
 
         _tracer.RecordStageTelemetry(new StageTelemetryRecord(
             traceId, jobId, 0, "Translating", llmResult.ModelUsed, orderedBlocks.Count, false, llmResult.TokensIn, llmResult.TokensOut, llmResult.LatencyMs));
 
-        var translatedLookup = llmResult.Blocks.ToDictionary(b => b.Id, b => b.TranslatedText, StringComparer.Ordinal);
-        var renderInputs = detectedBlocks.Select(b => new WorkerTranslatedBlockInput(
-            b.Id, translatedLookup.TryGetValue(b.Id, out var tr) ? tr : b.Text, b.Text, b.Polygon, b.Bbox, b.BubbleMaskBbox,
-            b.IsSolidBubble, b.BgRgb, b.BgVariance, b.FontSizeHint, b.SegmentIndex, b.ReadingOrder, b.Lang)).ToList();
+        var translatedLookup = finalBlocks.ToDictionary(b => b.Id, StringComparer.Ordinal);
+        var renderInputs = detectedBlocks.Select(b =>
+        {
+            translatedLookup.TryGetValue(b.Id, out var tr);
+            return new WorkerTranslatedBlockInput(
+                b.Id, tr?.TranslatedText ?? b.Text, b.Text, b.Polygon, b.Bbox, b.BubbleMaskBbox,
+                b.IsSolidBubble, b.BgRgb, b.BgVariance, b.FontSizeHint, b.SegmentIndex, b.ReadingOrder, b.Lang,
+                b.Style, tr?.StyleHint);
+        }).ToList();
 
-        await _notifier.NotifyJobProgressAsync(jobId, request.UserId, "Inpainting/Typesetting", 80, "Inpainting bubbles and typesetting translated text...", ct);
+        await NotifyHeartbeatAsync(jobId, request.UserId, JobStatus.Inpainting, 80, "Inpainting bubbles and typesetting cloned Turkish styles...", ct, "Inpainting/Typesetting");
         var renderResult = await _aiWorker.RenderAsync(traceId, pagesBase64, analyzeResult.SliceMap, renderInputs, inpaintModel, ct);
         _tracer.RecordStageTelemetry(new StageTelemetryRecord(
             traceId, jobId, 0, "InpaintingAndTypesetting", inpaintModel, renderInputs.Count, false, 0, 0,
             (int)Math.Round(renderResult.GetStageMetrics().Sum(m => m.DurationMs))));
 
-        var seriesId = await _store.EnsureUserAndSeriesAsync(request.UserId, request.SeriesTitle, request.SourceLang, request.TargetLang, ct);
         var pageResults = await SavePagesToStorageAsync(
-            orderedPages, pageHashes, seriesId, request.ChapterNumber, jobId, analyzeResult.SliceMap, renderInputs, renderResult, ct);
+            orderedPages, pageHashes, seriesInfo, request.ChapterNumber, jobId, analyzeResult.SliceMap, renderInputs, renderResult, ct);
         var chapterId = await _store.PersistCompletedChapterAsync(new PersistChapterRecord(
-            request.UserId, seriesId, Guid.NewGuid(), jobId, traceId, request.ChapterNumber,
+            request.UserId, seriesInfo.SeriesId, Guid.NewGuid(), jobId, traceId, request.ChapterNumber,
             request.SeriesTitle, request.SourceLang, request.TargetLang, request.Profile, llmResult.ModelUsed, pageResults), ct);
 
         await _store.UpsertCacheAsync(new ImageHashCache
@@ -180,17 +223,65 @@ public sealed class PageTranslationService : IPageTranslationService
         sw.Stop();
         _tracer.RecordStep(new FunctionStepRecord(
             traceId, "Wbtoon.Infrastructure", nameof(PageTranslationService), nameof(TranslatePagesAsync),
-            new { request.SeriesTitle, request.ChapterNumber, request.Profile, pageCount = orderedPages.Count },
-            new { cacheHit = false, bubbleCount = detectedBlocks.Count, llmResult.ModelUsed },
+            new { request.SeriesTitle, request.ChapterNumber, request.Profile, pageCount = orderedPages.Count, storageTarget = seriesInfo.StorageTarget.ToString() },
+            new { cacheHit = false, bubbleCount = detectedBlocks.Count, llmResult.ModelUsed, glossaryInjected = glossaryTerms?.Count ?? 0 },
             new { chapterId, pageCount = pageResults.Count }, (int)sw.ElapsedMilliseconds));
-        await _notifier.NotifyJobProgressAsync(jobId, request.UserId, "Completed", 100, "Chapter translation completed.", ct);
+        await NotifyHeartbeatAsync(jobId, request.UserId, JobStatus.Completed, 100, "Chapter translation completed.", ct);
         if (request.TraceId is null || request.TraceId == Guid.Empty) _tracer.CompleteTrace(traceId, "Success", sw.ElapsedMilliseconds);
 
-        return new TranslatePagesResponseDto(jobId, traceId, seriesId, chapterId, CacheHit: false, "Completed", llmResult.ModelUsed, pageResults);
+        return new TranslatePagesResponseDto(jobId, traceId, seriesInfo.SeriesId, chapterId, CacheHit: false, "Completed", llmResult.ModelUsed, pageResults);
+    }
+
+    private async Task<IReadOnlyList<TranslatedDialogueBlock>> ApplyGlossaryGuardAndSaveCandidatesAsync(
+        Guid seriesId, Guid traceId, List<DialogueBlockInput> dialogueInputs, LlmTranslationResult llmResult, CancellationToken ct)
+    {
+        var blocks = llmResult.Blocks;
+        if (_glossaryService is not null && _glossaryGuard is not null && blocks.Count > 0)
+        {
+            var allTerms = await _glossaryService.GetTermsAsync(seriesId, null, ct);
+            var lockedMap = allTerms.Where(t => t.IsLocked)
+                .ToDictionary(t => t.SourceTerm, t => t.TargetTerm, StringComparer.OrdinalIgnoreCase);
+
+            if (lockedMap.Count > 0)
+            {
+                var audit = _glossaryGuard.AuditAndRepair(dialogueInputs, blocks, lockedMap);
+                blocks = audit.RepairedBlocks;
+                if (audit.ViolationsFound > 0)
+                {
+                    _tracer.RecordStep(new FunctionStepRecord(
+                        traceId, "Wbtoon.Application", nameof(DeterministicGlossaryGuard), "AuditAndRepair",
+                        new { lockedCount = lockedMap.Count }, null, new { audit.ViolationsFound }, 0, Status: "Repaired"));
+                }
+            }
+        }
+
+        if (_glossaryService is not null && llmResult.GlossaryCandidates is { Count: > 0 })
+        {
+            await _glossaryService.ImportTermsAsync(
+                seriesId,
+                llmResult.GlossaryCandidates.Select(c => new GlossaryImportTermDto(
+                    c.SourceTerm, c.TargetTerm, c.Category, "Otomatik çıkarılan seri terimi", IsLocked: false)).ToList(),
+                ct);
+        }
+
+        return blocks;
+    }
+
+    private async Task NotifyHeartbeatAsync(
+        Guid jobId, Guid userId, JobStatus status, int percent, string message, CancellationToken ct = default, string? stageLabel = null)
+    {
+        if (_stateTracker is not null)
+        {
+            await _stateTracker.RecordHeartbeatAsync(jobId, userId, status, percent, message, ct);
+        }
+        else
+        {
+            await _notifier.NotifyJobProgressAsync(jobId, userId, stageLabel ?? status.ToString(), percent, message, ct);
+        }
     }
 
     private async Task<List<TranslatedPageResultDto>> SavePagesToStorageAsync(
-        List<UploadedPageInput> orderedPages, List<string> pageHashes, Guid seriesId, decimal chapterNumber,
+        List<UploadedPageInput> orderedPages, List<string> pageHashes, SeriesStorageInfo seriesInfo, decimal chapterNumber,
         Guid jobId, IReadOnlyList<WorkerSliceMapEntry> sliceMap, List<WorkerTranslatedBlockInput> blocks,
         AiWorkerRenderResponse renderResult, CancellationToken ct)
     {
@@ -202,10 +293,12 @@ public sealed class PageTranslationService : IPageTranslationService
             var page = orderedPages[i];
             var ext = Path.GetExtension(page.FileName);
             if (string.IsNullOrWhiteSpace(ext)) ext = ".png";
-            var rawKey = $"series/{seriesId:N}/ch-{chapterNumber}/{jobId:N}/raw_{page.PageIndex}{ext.ToLowerInvariant()}";
+            var rawKey = $"series/{seriesInfo.SeriesId:N}/ch-{chapterNumber}/{jobId:N}/raw_{page.PageIndex}{ext.ToLowerInvariant()}";
 
             if (page.Content.CanSeek) page.Content.Position = 0;
-            var savedRawKey = await _storage.SaveAsync(rawKey, page.Content, page.ContentType, ct);
+            var savedRawKey = _storageRouter is not null
+                ? await _storageRouter.SaveAsync(seriesInfo.StorageTarget, seriesInfo.StorageFolderRef, rawKey, page.Content, page.ContentType, ct)
+                : await _storage.SaveAsync(rawKey, page.Content, page.ContentType, ct);
 
             renderedPagesByIdx.TryGetValue(page.PageIndex, out var renderedDto);
             var imgBase64 = renderedDto?.ImageBase64 ?? (i < renderedBase64.Count ? renderedBase64[i] : null);
@@ -214,8 +307,10 @@ public sealed class PageTranslationService : IPageTranslationService
             {
                 var translatedBytes = DecodeBase64Image(imgBase64);
                 await using var translatedStream = new MemoryStream(translatedBytes, writable: false);
-                var translatedKey = $"series/{seriesId:N}/ch-{chapterNumber}/{jobId:N}/translated_{page.PageIndex}.png";
-                savedTranslatedKey = await _storage.SaveAsync(translatedKey, translatedStream, "image/png", ct);
+                var translatedKey = $"series/{seriesInfo.SeriesId:N}/ch-{chapterNumber}/{jobId:N}/translated_{page.PageIndex}.png";
+                savedTranslatedKey = _storageRouter is not null
+                    ? await _storageRouter.SaveAsync(seriesInfo.StorageTarget, seriesInfo.StorageFolderRef, translatedKey, translatedStream, "image/png", ct)
+                    : await _storage.SaveAsync(translatedKey, translatedStream, "image/png", ct);
             }
 
             var sliceMeta = sliceMap.FirstOrDefault(s => s.SourcePageIndex == page.PageIndex);

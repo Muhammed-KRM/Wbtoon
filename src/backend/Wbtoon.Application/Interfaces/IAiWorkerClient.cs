@@ -4,6 +4,22 @@ namespace Wbtoon.Application.Interfaces;
 
 public sealed record WorkerPoint2D(double X, double Y);
 
+public sealed record WorkerTextStyleDto(
+    string ContainerType = "speech_bubble",
+    int[]? FgRgb = null,
+    bool HasGradient = false,
+    int[]? GradientEndRgb = null,
+    int[]? StrokeRgb = null,
+    int StrokeWidthPx = 0,
+    string FontWeight = "regular",
+    bool IsItalic = false,
+    double RotationDeg = 0.0,
+    bool HasGlow = false,
+    int[]? GlowRgb = null,
+    bool HasDropShadow = false,
+    string StyleArchetype = "dialogue_sans",
+    bool StyleExplicit = false);
+
 public sealed record WorkerTextBlock(
     string Id,
     IReadOnlyList<WorkerPoint2D> Polygon,
@@ -17,7 +33,8 @@ public sealed record WorkerTextBlock(
     int[] BgRgb,
     double BgVariance,
     double? FontSizeHint,
-    int SegmentIndex);
+    int SegmentIndex,
+    WorkerTextStyleDto? Style = null);
 
 public sealed record WorkerSliceMapEntry(
     int SegmentIndex,
@@ -95,7 +112,9 @@ public sealed record WorkerTranslatedBlockInput(
     double? FontSizeHint,
     int SegmentIndex,
     int ReadingOrder,
-    string Lang);
+    string Lang,
+    WorkerTextStyleDto? Style = null,
+    string? StyleHint = null);
 
 public sealed record WorkerTextLayerDto(
     string BlockId,
@@ -103,7 +122,17 @@ public sealed record WorkerTextLayerDto(
     string SourceText,
     string TranslatedText,
     int FontSize,
-    string TextColorHex);
+    string TextColorHex,
+    string FontFamily = "dialogue_sans",
+    string FontWeight = "regular",
+    bool IsItalic = false,
+    string? StrokeColorHex = null,
+    int StrokeWidth = 0,
+    string? GradientEndHex = null,
+    string? GlowColorHex = null,
+    double RotationDeg = 0.0,
+    string ContainerType = "speech_bubble",
+    string InpaintTier = "solid_fill");
 
 public sealed record WorkerRenderedPageDto(
     int PageIndex,

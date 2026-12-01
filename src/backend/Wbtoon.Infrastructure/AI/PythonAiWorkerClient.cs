@@ -92,7 +92,9 @@ public sealed class PythonAiWorkerClient : IAiWorkerClient
             SourceText: b.SourceText,
             TranslatedText: b.TranslatedText,
             BubbleMaskBbox: b.BubbleMaskBbox,
-            FontSizeHint: b.FontSizeHint)).ToList();
+            FontSizeHint: b.FontSizeHint,
+            Style: b.Style,
+            StyleHint: b.StyleHint)).ToList();
 
         var payload = new RenderWorkerRequest(
             TraceId: traceId.ToString("D"),
@@ -201,7 +203,9 @@ public sealed class PythonAiWorkerClient : IAiWorkerClient
         string SourceText,
         string TranslatedText,
         int[]? BubbleMaskBbox,
-        double? FontSizeHint);
+        double? FontSizeHint,
+        WorkerTextStyleDto? Style,
+        string? StyleHint);
 
     private sealed record RenderWorkerRequest(
         string TraceId,

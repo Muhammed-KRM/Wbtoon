@@ -15,6 +15,32 @@ class Point2D(BaseModel):
     y: float
 
 
+class TextStyleAttributes(BaseModel):
+    """Extracted or requested typography, color, stroke, and container style attributes."""
+
+    container_type: Literal[
+        "speech_bubble",
+        "scream_jagged",
+        "thought_whisper",
+        "narration_box",
+        "system_window",
+        "free_text_or_sfx",
+    ] = "speech_bubble"
+    fg_rgb: tuple[int, int, int] = (17, 17, 17)
+    has_gradient: bool = False
+    gradient_end_rgb: tuple[int, int, int] | None = None
+    stroke_rgb: tuple[int, int, int] | None = None
+    stroke_width_px: int = Field(default=0, ge=0, le=16)
+    font_weight: Literal["light", "regular", "bold", "black"] = "regular"
+    is_italic: bool = False
+    rotation_deg: float = Field(default=0.0, ge=-89.0, le=89.0)
+    has_glow: bool = False
+    glow_rgb: tuple[int, int, int] | None = None
+    has_drop_shadow: bool = False
+    style_archetype: str = "dialogue_sans"
+    style_explicit: bool = False
+
+
 class TextBlock(BaseModel):
     """Detected and recognized speech/SFX text region within a stitched segment."""
 
@@ -37,6 +63,7 @@ class TextBlock(BaseModel):
     font_size_hint: float | None = Field(default=None, ge=1.0)
     segment_index: int = Field(default=0, ge=0)
     line_count: int = Field(default=1, ge=1)
+    style: TextStyleAttributes = Field(default_factory=TextStyleAttributes)
 
 
 class SliceMapEntry(BaseModel):
@@ -126,6 +153,8 @@ class TranslatedBlockInput(BaseModel):
     translated_text: str = ""
     bubble_mask_bbox: list[int] | None = None
     font_size_hint: float | None = Field(default=None, ge=1.0)
+    style: TextStyleAttributes | None = None
+    style_hint: str | None = None
 
 
 class TextLayerDto(BaseModel):
@@ -137,6 +166,16 @@ class TextLayerDto(BaseModel):
     translated_text: str
     font_size: int = Field(ge=1)
     text_color_hex: str
+    font_family: str = "dialogue_sans"
+    font_weight: str = "regular"
+    is_italic: bool = False
+    stroke_color_hex: str | None = None
+    stroke_width: int = 0
+    gradient_end_hex: str | None = None
+    glow_color_hex: str | None = None
+    rotation_deg: float = 0.0
+    container_type: str = "speech_bubble"
+    inpaint_tier: str = "solid_fill"
 
 
 class RenderedPageDto(BaseModel):

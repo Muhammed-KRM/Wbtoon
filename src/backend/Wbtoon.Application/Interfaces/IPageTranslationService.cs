@@ -77,12 +77,20 @@ public sealed record PersistChapterRecord(
     string? ModelUsed,
     IReadOnlyList<TranslatedPageResultDto> Pages);
 
+public sealed record SeriesStorageInfo(
+    Guid SeriesId,
+    StorageTargetType StorageTarget,
+    string? StorageFolderRef);
+
 public interface IPageTranslationStore
 {
     Task<Domain.Entities.ImageHashCache?> GetCacheAsync(string cacheKey, CancellationToken ct);
     Task TouchCacheHitAsync(string cacheKey, DateTimeOffset hitAt, CancellationToken ct);
     Task UpsertCacheAsync(Domain.Entities.ImageHashCache entry, CancellationToken ct);
     Task<Guid> EnsureUserAndSeriesAsync(Guid userId, string seriesTitle, string sourceLang, string targetLang, CancellationToken ct);
+    Task<SeriesStorageInfo> EnsureUserAndSeriesWithStorageAsync(Guid userId, string seriesTitle, string sourceLang, string targetLang, CancellationToken ct) =>
+        EnsureUserAndSeriesAsync(userId, seriesTitle, sourceLang, targetLang, ct)
+            .ContinueWith(t => new SeriesStorageInfo(t.Result, StorageTargetType.LocalFolder, null), TaskScheduler.Default);
     Task<Guid> PersistCompletedChapterAsync(PersistChapterRecord record, CancellationToken ct);
     Task<IReadOnlyList<ChapterSummaryDto>> GetChaptersAsync(Guid userId, CancellationToken ct);
     Task<ChapterDetailDto?> GetChapterDetailAsync(Guid chapterId, CancellationToken ct);

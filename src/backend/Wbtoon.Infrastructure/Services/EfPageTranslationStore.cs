@@ -42,6 +42,13 @@ internal sealed class EfPageTranslationStore(AppDbContext db) : IPageTranslation
     public async Task<Guid> EnsureUserAndSeriesAsync(
         Guid userId, string seriesTitle, string sourceLang, string targetLang, CancellationToken ct)
     {
+        var info = await EnsureUserAndSeriesWithStorageAsync(userId, seriesTitle, sourceLang, targetLang, ct);
+        return info.SeriesId;
+    }
+
+    public async Task<SeriesStorageInfo> EnsureUserAndSeriesWithStorageAsync(
+        Guid userId, string seriesTitle, string sourceLang, string targetLang, CancellationToken ct)
+    {
         if (!await db.Users.AnyAsync(u => u.Id == userId, ct))
         {
             db.Users.Add(new User
@@ -58,7 +65,7 @@ internal sealed class EfPageTranslationStore(AppDbContext db) : IPageTranslation
         if (existing is not null)
         {
             await db.SaveChangesAsync(ct);
-            return existing.Id;
+            return new SeriesStorageInfo(existing.Id, existing.StorageTarget, existing.StorageFolderRef);
         }
 
         var series = new Series
@@ -72,7 +79,7 @@ internal sealed class EfPageTranslationStore(AppDbContext db) : IPageTranslation
         };
         db.Series.Add(series);
         await db.SaveChangesAsync(ct);
-        return series.Id;
+        return new SeriesStorageInfo(series.Id, series.StorageTarget, series.StorageFolderRef);
     }
 
     public async Task<Guid> PersistCompletedChapterAsync(PersistChapterRecord record, CancellationToken ct)

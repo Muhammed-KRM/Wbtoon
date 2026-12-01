@@ -1,6 +1,8 @@
 import { Routes } from '@angular/router';
 import { DiagnosticsComponent } from './features/diagnostics/diagnostics.component';
+import { GlossaryComponent } from './features/glossary/glossary.component';
 import { LibraryComponent } from './features/library/library.component';
+import { QueueComponent } from './features/queue/queue.component';
 import { TranslateStudioComponent } from './features/reader/translate-studio.component';
 import { SettingsComponent } from './features/settings/settings.component';
 
@@ -9,6 +11,8 @@ export const routes: Routes = [
   { path: 'studio', component: TranslateStudioComponent, title: 'Wbtoon • Çeviri Stüdyosu' },
   { path: 'library', component: LibraryComponent, title: 'Wbtoon • Kütüphane' },
   { path: 'reader/:chapterId', component: LibraryComponent, title: 'Wbtoon • Okuyucu' },
+  { path: 'glossary', component: GlossaryComponent, title: 'Wbtoon • Sözlük & Depolama' },
+  { path: 'queue', component: QueueComponent, title: 'Wbtoon • Kuyruk & İşler' },
   { path: 'settings', component: SettingsComponent, title: 'Wbtoon • AI & Proxy Ayarları' },
   { path: 'diagnostics', component: DiagnosticsComponent, title: 'Wbtoon • DB Log & Trace' },
   { path: '**', redirectTo: 'studio' },
