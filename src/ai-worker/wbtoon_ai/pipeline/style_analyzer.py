@@ -136,9 +136,9 @@ def _classify_container(
         if touches_edges >= 3:
             continue
         rect_fill = area / max(1.0, float(cw * ch))
-        approx = cv2.approxPolyDP(cnt, 0.02 * perim, True)
+        approx = cv2.approxPolyDP(cnt, 0.012 * perim, True)
 
-        if circularity < 0.45 and len(approx) >= 10:
+        if circularity < 0.52 and len(approx) >= 10:
             return "scream_jagged", glow_rgb
         if rect_fill >= 0.88 and len(approx) <= 8:
             return "narration_box", glow_rgb
@@ -285,7 +285,7 @@ def _extract_colors_and_stroke(
         stroke_width_px = 0
         fg_luma = 0.2126 * fg_rgb[0] + 0.7152 * fg_rgb[1] + 0.0722 * fg_rgb[2]
         if fg_luma >= 180.0:
-            fg_rgb = (236, 248, 255)
+            fg_rgb = (255, 255, 255)
 
     return fg_rgb, has_gradient, gradient_end_rgb, stroke_rgb, stroke_width_px
 
@@ -303,19 +303,28 @@ def _estimate_weight_and_italic(
     if nz < 12:
         return ("bold" if container == "scream_jagged" else "regular"), False
 
-    dist = cv2.distanceTransform(fg_u8, cv2.DIST_L2, 3)
-    radii = dist[fg_u8 > 0]
-    stroke_diam = 2.0 * float(np.percentile(radii, 75))
-    ys = np.where(fg_u8 > 0)[0]
+    measure_u8 = fg_u8
+    if container != "free_text_or_sfx":
+        bg_med = np.median(patch_rgb[fg_u8 == 0], axis=0) if np.any(fg_u8 == 0) else np.array([255, 255, 255])
+        diff = np.max(np.abs(patch_rgb.astype(np.float32) - bg_med), axis=2)
+        max_d = float(np.percentile(diff[fg_u8 > 0], 90))
+        tight_u8 = ((fg_u8 > 0) & (diff >= max(55.0, max_d * 0.48))).astype(np.uint8)
+        if int(np.count_nonzero(tight_u8)) >= 12:
+            measure_u8 = tight_u8
+
+    dist = cv2.distanceTransform(measure_u8, cv2.DIST_L2, 3)
+    radii = dist[measure_u8 > 0]
+    stroke_diam = float(np.percentile(radii, 50) + np.percentile(radii, 75))
+    ys = np.where(measure_u8 > 0)[0]
     glyph_span = float(int(ys.max()) - int(ys.min()) + 1) if ys.size > 0 else float(patch_rgb.shape[0])
     cap_height = max(10.0, glyph_span / max(1, line_count))
     ratio = stroke_diam / cap_height
 
-    if ratio < 0.085:
+    if ratio < 0.080:
         weight: Literal["light", "regular", "bold", "black"] = "light"
-    elif ratio < 0.145:
+    elif ratio < 0.135:
         weight = "regular"
-    elif ratio < 0.215:
+    elif ratio < 0.195:
         weight = "bold"
     else:
         weight = "black"
@@ -404,8 +413,8 @@ class StyleAnalyzer:
             font_weight=weight,
             is_italic=is_italic,
             rotation_deg=rotation_deg,
-            has_glow=(container == "system_window"),
-            glow_rgb=(glow_rgb if container == "system_window" else None),
+            has_glow=False,
+            glow_rgb=None,
             has_drop_shadow=(container == "free_text_or_sfx"),
             style_archetype=archetype,
             style_explicit=True,

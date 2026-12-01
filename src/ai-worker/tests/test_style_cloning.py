@@ -39,6 +39,7 @@ def test_style_analyzer_extracts_crimson_color_and_bold_weight() -> None:
     matcher = FontMatcher()
     bold_font_path = matcher.resolve(TextStyleAttributes(font_weight="black"), style_hint="shout").font_path
     font = ImageFont.truetype(str(bold_font_path), 46) if bold_font_path else ImageFont.load_default(size=42)
+    apply_font_variation(font, 900, "shout_action")
     draw.text((40, 45), "OLUM!", fill=(220, 25, 35), font=font, stroke_width=2, stroke_fill=(220, 25, 35))
 
     arr = np.array(img, dtype=np.uint8)
@@ -80,7 +81,8 @@ def test_style_analyzer_classifies_manhwa_system_window_with_glow() -> None:
     )
     style = StyleAnalyzer().analyze_block(arr, block)
     assert style.container_type == "system_window"
-    assert style.has_glow is True
+    assert style.has_glow is False
+    assert style.fg_rgb == (255, 255, 255)
     assert style.style_archetype == "system_ui"
 
 
@@ -257,7 +259,35 @@ def test_dark_system_window_lines_merge_into_single_block() -> None:
     assert merged[0].line_count == 3
     style = StyleAnalyzer().analyze_block(arr, merged[0])
     assert style.container_type == "system_window"
-    assert style.has_glow is True
+    assert style.has_glow is False
+
+
+def test_regular_speech_bubble_stays_regular_not_bold() -> None:
+    img = Image.new("RGB", (520, 180), (40, 44, 52))
+    draw = ImageDraw.Draw(img)
+    draw.ellipse((40, 20, 480, 160), fill=(255, 255, 255), outline=(10, 10, 10), width=3)
+    matcher = FontMatcher()
+    reg_path = matcher.resolve(TextStyleAttributes(style_archetype="dialogue_sans", font_weight="regular")).font_path
+    font = ImageFont.truetype(str(reg_path), 24) if reg_path else ImageFont.load_default(size=24)
+    apply_font_variation(font, 420, "dialogue_sans")
+    draw.multiline_text((130, 56), "NORMAL KONUŞMA\nSATIRI BURADA!", fill=(17, 17, 17), font=font, align="center")
+
+    arr = np.array(img, dtype=np.uint8)
+    block = TextBlock(
+        id="reg_dlg",
+        polygon=_rect_poly(125, 52, 270, 68),
+        bbox=(125, 52, 270, 68),
+        is_solid_bubble=True,
+        bg_rgb=(255, 255, 255),
+        bg_variance=0.4,
+        line_count=2,
+    )
+    style = StyleAnalyzer().analyze_block(arr, block)
+    assert style.container_type == "speech_bubble"
+    assert style.font_weight in ("light", "regular")
+    choice = matcher.resolve(style, style_hint="shout")
+    assert choice.archetype == "dialogue_sans"
+    assert choice.variation_weight is not None and choice.variation_weight <= 450
 
 
 def test_outlined_bubbleless_sfx_keeps_large_font_size_and_heavy_stroke() -> None:
