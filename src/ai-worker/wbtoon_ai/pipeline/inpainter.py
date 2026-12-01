@@ -14,6 +14,7 @@ import onnxruntime as ort
 from wbtoon_ai.config import WorkerConfig
 from wbtoon_ai.core.tracer import TraceCollector, trace_step
 from wbtoon_ai.core.vram_manager import VramBudgetManager
+from wbtoon_ai.pipeline.flux_inpainter import FluxFillInpaintAdapter
 from wbtoon_ai.schemas import Point2D, TextBlock, TranslatedBlockInput
 
 STAGE_NAME = "inpaint"
@@ -344,6 +345,7 @@ class HybridInpainter:
         use_cuda: bool | None = None,
         color_order: Literal["RGB", "BGR"] = "RGB",
         session_factory: Callable[[Path, bool], Any] | None = None,
+        flux_adapter: FluxFillInpaintAdapter | None = None,
     ) -> None:
         self.config = config or WorkerConfig.from_env()
         self.vram_manager = vram_manager or VramBudgetManager(low_vram_mode=self.config.low_vram_mode)
@@ -351,6 +353,7 @@ class HybridInpainter:
         self.color_order = color_order
         self.model_path = self.config.models_cache_dir / "lama.onnx"
         self._session_factory = session_factory or _create_lama_session
+        self.flux_adapter = flux_adapter or FluxFillInpaintAdapter()
         self.last_execution_provider: str = "CPUExecutionProvider"
 
     def _create_engine(self) -> _InpaintEngine:
@@ -365,9 +368,10 @@ class HybridInpainter:
         self,
         image: np.ndarray,
         blocks: Sequence[TextBlock | TranslatedBlockInput],
+        model_id: str = "lama-manga",
         trace: TraceCollector | None = None,
     ) -> np.ndarray:
-        """Erase source text across solid bubbles and textured regions."""
+        """Erase source text across solid bubbles, FLUX.1-Fill ultra tier, or LaMa/TELEA."""
         if image.ndim != 3 or image.shape[2] < 3:
             raise ValueError(f"Expected HxWx3 image, got shape {image.shape}")
 
@@ -388,14 +392,49 @@ class HybridInpainter:
                 self.last_execution_provider = "CPUExecutionProvider"
                 return canvas
 
+            use_flux = "flux" in (model_id or "").lower() and self.flux_adapter.is_configured()
+            remaining_textured: list[_BlockGeom] = []
+            if use_flux:
+                for geom in textured_geoms:
+                    if not _try_inpaint_geom_flux(canvas, geom, self.flux_adapter, self.color_order, trace):
+                        remaining_textured.append(geom)
+                if not remaining_textured:
+                    self.last_execution_provider = "FLUX.1-FillRemote"
+                    return canvas
+            else:
+                remaining_textured = textured_geoms
+
             lama_session = engine.get_onnx_session()
             if lama_session is not None:
                 self.last_execution_provider = engine.execution_provider
-                for geom in textured_geoms:
+                for geom in remaining_textured:
                     _inpaint_textured_lama(canvas, geom, lama_session, color_order=self.color_order)
             else:
                 self.last_execution_provider = "CPUExecutionProvider"
-                for geom in textured_geoms:
+                for geom in remaining_textured:
                     _inpaint_textured_telea(canvas, geom, color_order=self.color_order)
 
         return canvas
+
+
+def _try_inpaint_geom_flux(
+    canvas: np.ndarray,
+    geom: _BlockGeom,
+    flux_adapter: FluxFillInpaintAdapter,
+    color_order: Literal["RGB", "BGR"],
+    trace: TraceCollector | None,
+) -> bool:
+    img_h, img_w = canvas.shape[:2]
+    bx, by, bw, bh = _clamp_rect(*geom.bbox, img_w, img_h)
+    if bw <= 0 or bh <= 0:
+        return True
+    pad = max(12, min(40, int(max(bw, bh) * 0.2)))
+    x0, y0, rw, rh = _clamp_rect(bx - pad, by - pad, bw + 2 * pad, bh + 2 * pad, img_w, img_h)
+    roi = canvas[y0 : y0 + rh, x0 : x0 + rw]
+    mask = np.zeros((rh, rw), dtype=np.uint8)
+    cv2.rectangle(mask, (bx - x0, by - y0), (bx - x0 + bw, by - y0 + bh), 255, thickness=-1)
+    repaired = flux_adapter.try_inpaint_roi(roi, mask, color_order=color_order, trace=trace)
+    if repaired is None:
+        return False
+    canvas[y0 : y0 + rh, x0 : x0 + rw] = repaired
+    return True

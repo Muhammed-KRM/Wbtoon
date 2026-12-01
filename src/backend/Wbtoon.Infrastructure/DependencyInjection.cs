@@ -52,6 +52,7 @@ public static class DependencyInjection
                 sp.GetRequiredService<IHttpClientFactory>(),
                 sp.GetRequiredService<IDiagnosticTracer>()));
         services.AddScoped<ILlmTranslationClient, UnifiedLlmClient>();
+        services.AddScoped<IBatchLlmService, BatchLlmService>();
 
         services.AddSingleton<SafeLocalStorageProvider>(sp =>
             new SafeLocalStorageProvider(sp.GetRequiredService<IConfiguration>()));
@@ -71,6 +72,8 @@ public static class DependencyInjection
                 sp.GetRequiredService<IDiagnosticTracer>(),
                 sp.GetService<IConnectionMultiplexer>()));
         services.AddScoped<IBatchDownloadOrchestrator, BatchDownloadOrchestrator>();
+        services.AddScoped<IChapterEditorStore, EfChapterEditorStore>();
+        services.AddScoped<IChapterEditorExportService, ChapterEditorExportService>();
         services.AddScoped<ConsumerFailureGuard>();
 
         services.AddScoped<IAiWorkerClient>(sp =>

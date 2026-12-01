@@ -983,11 +983,12 @@ flowchart LR
 #### Faz 7 — Tahribatsız Katman Editörü, Çoklu Dışa Aktarma ve Ultra-Kalite Modu
 *Hedef:* Profesyonel tarama/düzenleme kalitesi ve yan özelliklerin tamamlanması.
 
-- **Alt Faz 7.1 — Tahribatsız Balon/Maske Editörü & `CBZ / PDF / PSD` Dışa Aktarma** *(Model: `Gemini 4 Neon`, Subagent Branch `feat/editor-export`)*
-  - Web ve Masaüstünde balon metni/font/konum elle düzeltme ve yeniden render; toplu `CBZ/PDF` export.
-- **Alt Faz 7.2 — `FLUX.1-Fill` Ultra-Inpainting & `%50 İndirimli Batch API` Modu** *(Model: `Gemini 4 Carbon / Argon`, Subagent Branch `feat/ultra-quality`)*
-  - Arka plan çizimi üstündeki zor SFX'ler için `FLUX.1-Fill` adaptörü ve toplu bölüm çevirilerinde Gemini/Claude Batch API kuyruğu.
-- **Faz 7 Birleştirme & Çıkış Kapısı:** *(Model: `Gemini 4 Carbon / Argon`)* Devir `#008` + `git commit` + `git push`.
+- **Alt Faz 7.1 — Tahribatsız Balon/Maske Editörü & `CBZ / PDF / PSD` Dışa Aktarma** *(Model: `Gemini 4 Neon`)*
+  - `IChapterEditorExportService` / `ChapterEditorExportService.cs` + `ChapterEditorController.cs` (`PUT /api/v1/chapters/{id}/pages/{pageIndex}/layers` ile orijinal `RawStorageKey` korunarak yeniden render; `GET .../export?format=cbz|pdf|psd` saf `.NET` `ExportBuilders.cs` ile `ComicInfo.xml` CBZ, `%PDF-1.4` PDF ve 2 katmanlı `8BPS` `.psd` üretimi).
+  - Angular `WebtoonViewerComponent` katman editörü + `[ Yeniden Render Et ]` ve `LibraryComponent` `[ CBZ | PDF | PSD ]` dışa aktarma butonları (`Phase7EditorExportAndBatchTests`).
+- **Alt Faz 7.2 — `FLUX.1-Fill` Ultra-Inpainting Adaptörü & `%50 İndirimli Batch API` Modu** *(Model: `Gemini 4 Carbon / Argon`)*
+  - Python `FluxFillInpaintAdapter` (`flux_inpainter.py` + `inpainter.py` + `orchestrator.py` + `test_flux_adapter.py`) ile uzak FLUX uç noktasına gönderim ve 4 GB GPU güvenliği için otomatik LaMa/TELEA geri dönüşü; `.NET` `IBatchLlmService` / `BatchLlmService.cs` & `POST /api/v1/jobs/batch` ile `%50` indirimli JSONL Batch kuyruğu.
+- **Faz 7 Birleştirme & Çıkış Kapısı:** `quality-gate.ps1` **100/100 PASS (0 Uyarı / 0 Hata)** → Devir `#011` + `git commit` + `git push`.
 
 ---
 

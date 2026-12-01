@@ -3,7 +3,7 @@ import { Component, OnInit, computed, inject, signal } from '@angular/core';
 import { FormsModule } from '@angular/forms';
 import { ActivatedRoute, Router } from '@angular/router';
 import { firstValueFrom } from 'rxjs';
-import { ChapterDetailDto, ChapterSummaryDto } from '../../core/models/wbtoon.models';
+import { ChapterDetailDto, ChapterSummaryDto, TranslatedPageResultDto } from '../../core/models/wbtoon.models';
 import { ApiClientService } from '../../core/services/api-client.service';
 import { WebtoonViewerComponent } from '../reader/webtoon-viewer.component';
 
@@ -81,6 +81,9 @@ import { WebtoonViewerComponent } from '../reader/webtoon-viewer.component';
           </div>
 
           <div class="reader-nav-group">
+            <a [href]="apiClient.buildExportUrl(selectedChapter()!.chapterId, 'cbz')" class="wb-btn-secondary" data-tip="CBZ (ComicInfo) İndir">CBZ</a>
+            <a [href]="apiClient.buildExportUrl(selectedChapter()!.chapterId, 'pdf')" class="wb-btn-secondary" data-tip="PDF İndir">PDF</a>
+            <a [href]="apiClient.buildExportUrl(selectedChapter()!.chapterId, 'psd')" class="wb-btn-secondary" data-tip="2 Katmanlı PSD (8BPS) İndir">PSD</a>
             <button
               type="button"
               class="wb-icon-sq"
@@ -104,7 +107,11 @@ import { WebtoonViewerComponent } from '../reader/webtoon-viewer.component';
           </div>
         </div>
 
-        <app-webtoon-viewer [pages]="selectedChapter()!.pages" />
+        <app-webtoon-viewer
+          [pages]="selectedChapter()!.pages"
+          [chapterId]="selectedChapter()!.chapterId"
+          (pageUpdated)="onPageUpdated($event)"
+        />
       }
     </div>
   `,
@@ -122,7 +129,7 @@ import { WebtoonViewerComponent } from '../reader/webtoon-viewer.component';
   ],
 })
 export class LibraryComponent implements OnInit {
-  private readonly apiClient = inject(ApiClientService);
+  readonly apiClient = inject(ApiClientService);
   private readonly route = inject(ActivatedRoute);
   private readonly router = inject(Router);
 
@@ -200,5 +207,14 @@ export class LibraryComponent implements OnInit {
   closeReader(): void {
     this.selectedChapter.set(null);
     void this.router.navigate(['/library']);
+  }
+
+  onPageUpdated(updatedPage: TranslatedPageResultDto): void {
+    const ch = this.selectedChapter();
+    if (!ch) return;
+    this.selectedChapter.set({
+      ...ch,
+      pages: ch.pages.map((p) => (p.pageIndex === updatedPage.pageIndex ? updatedPage : p)),
+    });
   }
 }

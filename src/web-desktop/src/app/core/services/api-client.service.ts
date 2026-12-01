@@ -6,6 +6,8 @@ import {
   ChapterSummaryDto,
   LiveScreenTranslateRequestDto,
   LiveScreenTranslateResponseDto,
+  NormalizedTextLayer,
+  TranslatedPageResultDto,
   TranslatePagesResponseDto,
   TranslationQualityProfile,
 } from '../models/wbtoon.models';
@@ -71,6 +73,37 @@ export class ApiClientService {
 
   getChapterDetail(chapterId: string): Observable<ChapterDetailDto> {
     return this.http.get<ChapterDetailDto>(`${this.apiBaseUrl}/translate/chapters/${chapterId}`);
+  }
+
+  reRenderPageLayers(
+    chapterId: string,
+    pageIndex: number,
+    layers: NormalizedTextLayer[]
+  ): Observable<TranslatedPageResultDto> {
+    return this.http.put<TranslatedPageResultDto>(
+      `${this.apiBaseUrl}/chapters/${chapterId}/pages/${pageIndex}/layers`,
+      {
+        layers: layers.map((l) => ({
+          blockId: l.blockId,
+          bbox: l.bbox,
+          sourceText: l.sourceText,
+          translatedText: l.translatedText,
+          fontSize: l.fontSize,
+          textColorHex: l.textColor,
+          fontFamily: l.fontFamily,
+          fontWeight: l.fontWeight,
+          isItalic: l.isItalic,
+          strokeColorHex: l.strokeColor,
+          strokeWidth: l.strokeWidth,
+          rotationDeg: l.rotationDeg,
+          containerType: l.containerType,
+        })),
+      }
+    );
+  }
+
+  buildExportUrl(chapterId: string, format: 'cbz' | 'pdf' | 'psd'): string {
+    return `${this.apiBaseUrl}/chapters/${chapterId}/export?format=${format}`;
   }
 
   buildStorageUrl(storageKey: string | null | undefined): string {

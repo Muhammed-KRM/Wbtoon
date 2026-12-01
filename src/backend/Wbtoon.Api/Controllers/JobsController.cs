@@ -6,13 +6,28 @@ namespace Wbtoon.Api.Controllers;
 
 [ApiController]
 [Route("api/v1/jobs")]
-public sealed class JobsController(IPipelineStateTracker stateTracker) : ControllerBase
+public sealed class JobsController(
+    IPipelineStateTracker stateTracker,
+    IBatchLlmService? batchLlmService = null) : ControllerBase
 {
     [HttpGet]
     public async Task<ActionResult<IReadOnlyList<TranslationJobDto>>> GetJobs(
         [FromQuery] int limit = 50,
         CancellationToken ct = default) =>
         Ok(await stateTracker.GetJobsAsync(ResolveUserId(), limit, ct));
+
+    [HttpPost("batch")]
+    public async Task<ActionResult<BatchLlmSubmitResultDto>> SubmitBatch(
+        [FromBody] SubmitBatchLlmRequestDto request,
+        CancellationToken ct = default)
+    {
+        if (batchLlmService is null)
+            return StatusCode(StatusCodes.Status501NotImplemented, new { error = "Batch LLM service not registered." });
+        if (request?.Chapters is null || request.Chapters.Count == 0)
+            return BadRequest(new { error = "At least one chapter is required." });
+
+        return Ok(await batchLlmService.SubmitBatchAsync(ResolveUserId(), request, null, ct));
+    }
 
     [HttpPost("recover-zombies")]
     public async Task<ActionResult<object>> RecoverZombies(

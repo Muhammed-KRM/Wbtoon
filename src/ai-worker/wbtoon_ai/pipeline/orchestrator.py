@@ -297,7 +297,9 @@ class PipelineOrchestrator:
             clean_segments: list[np.ndarray] = []
             for seg_idx, seg_img in enumerate(seg_images):
                 seg_blocks = blocks_by_seg.get(seg_idx, [])
-                clean_seg = self.inpainter.inpaint(seg_img, seg_blocks, trace=trace)
+                clean_seg = self.inpainter.inpaint(
+                    seg_img, seg_blocks, model_id=request.inpaint_model, trace=trace
+                )
                 clean_segments.append(clean_seg)
             metrics.append(
                 StageMetrics(

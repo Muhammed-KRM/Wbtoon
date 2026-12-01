@@ -9,14 +9,17 @@
 ## 1. Aktif Devir Kimliği
 | Alan | Değer |
 | :--- | :--- |
-| **Devir Numarası** | **`#010`** (Faz 6 Tamamlandı — Android Yüzen Balon, Windows Rust WGC + Tıklama-Geçiren Overlay, `.NET /live`, iOS Eklentileri) |
-| **Son Güncelleme (ISO-8601)** | `2026-12-01T18:13:00+03:00` |
+| **Devir Numarası** | **`#011`** (Faz 7 Tamamlandı — Tahribatsız Katman Editörü, `CBZ/PDF/PSD` Export, `FLUX.1-Fill` Adaptörü & `%50` Batch API) |
+| **Son Güncelleme (ISO-8601)** | `2026-12-01T18:20:00+03:00` |
 | **Ortam / Donanım** | `Windows`, `NVIDIA GeForce GTX 1650 (4096 MiB)`, `15.9 GB RAM`, `.NET 10.0.403`, `Python 3.12.16 (.venv)`, `ONNX Runtime 1.24.4 CUDA`, `Angular 22.3 / Node v26.13.0`, `Flutter 3.50.1 / Dart 3.14.0`, `Rust/Cargo 1.100.1`, `adb 37.0.3`, `Docker 29.8.1` |
-| **Aktif Test / Kalite Kapısı** | `.NET UnitTests: 29/29 PASS` \| `.NET IntegrationTests: 5/5 PASS` \| `Python ruff: 0 Error` \| `Python pytest: 30/30 PASS` \| `TS universal-capture Vitest: 4/4 PASS` \| `RemixIcon Audit: 3229/3229 glif PASS` \| `Angular Vitest: 9/9 PASS (0 Warning)` \| `Flutter test: 10/10 PASS` \| `Rust cargo test: 8/8 PASS` \| **Toplam: 95/95 Test PASS** |
+| **Aktif Test / Kalite Kapısı** | `.NET UnitTests: 32/32 PASS` \| `.NET IntegrationTests: 5/5 PASS` \| `Python ruff: 0 Error` \| `Python pytest: 32/32 PASS` \| `TS universal-capture Vitest: 4/4 PASS` \| `RemixIcon Audit: 3229/3229 glif PASS` \| `Angular Vitest: 9/9 PASS (0 Warning)` \| `Flutter test: 10/10 PASS` \| `Rust cargo test: 8/8 PASS` \| **Toplam: 100/100 Test PASS** |
 | **Aktif Branch / Uzak Repo** | `main` (`https://github.com/Muhammed-KRM/Wbtoon.git`) |
 
-## 2. Tamamlanan İşler Geçmişi (`Devir #010 .. #001`)
-- ✅ **Devir #010 (Faz 6 — Bağımsız Yüzen Ekran Çevirici & Çok Platform Overlay):** (`81d6a36`).
+## 2. Tamamlanan İşler Geçmişi (`Devir #011 .. #001`)
+- ✅ **Devir #011 (Faz 7 — Tahribatsız Katman Editörü, Çoklu Dışa Aktarma & Ultra-Kalite):**
+  - **Faz 7.1 (Backend + Angular Editör & Export):** `IChapterEditorExportService` / `ChapterEditorExportService` + `ChapterEditorController` (`PUT .../layers` & `GET .../export?format=cbz|pdf|psd`), saf `.NET` `ExportBuilders.cs` (`ComicInfo.xml` CBZ, `%PDF-1.4`, 2 katmanlı `8BPS` PSD), Angular `WebtoonViewerComponent` katman editörü + `LibraryComponent` export butonları ve `Phase7EditorExportAndBatchTests`.
+  - **Faz 7.2 (`FLUX.1-Fill` + `%50` Batch API):** `FluxFillInpaintAdapter` (`flux_inpainter.py` + `inpainter.py` + `orchestrator.py` + `test_flux_adapter.py`), `IBatchLlmService` / `BatchLlmService.cs` & `POST /api/v1/jobs/batch`.
+- ✅ **Devir #010 (Faz 6 — Bağımsız Yüzen Ekran Çevirici & Çok Platform Overlay):** (`a24fa00`).
   - **Faz 6.1 (Android & Flutter):** `AndroidManifest.xml` izinleri, `MediaProjectionCapture.kt` (Android 14+ uyumlu yakalama + luma scroll-debounce), `BubbleOverlayService.kt` (sürüklenebilir `[ WB ]` tetikleyici + şeffaf Türkçe Canvas), `MainActivity.kt` (`com.wbtoon.mobile/bubble` kanalı), `BubbleControlScreen` & `BubbleOverlayController` + `bubble_overlay_test.dart`.
   - **Faz 6.2 (.NET /live + Rust WGC + Angular):** `POST /api/v1/translate/live` (`LiveScreenTranslateTests`), Rust `windows-sys` ile `wgc_capture.rs` (`PerMonitorV2` DPI + BitBlt + `ScrollDebounceTracker`) & `transparent_overlay.rs` (`WS_EX_LAYERED|WS_EX_TRANSPARENT`), Angular `ScreenTranslatorComponent` (`/screen-translate`, `EKRAN` aracı).
   - **Faz 6.3 (iOS & Mod Geçişi):** `ios/SafariExtension/*`, `ios/ShareExtension/ShareViewController.swift`, `server_mode_backend_test.dart` (`DirectMode` ↔ `ServerMode`).

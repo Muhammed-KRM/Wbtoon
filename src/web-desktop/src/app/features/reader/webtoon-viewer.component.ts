@@ -1,5 +1,7 @@
 import { CommonModule } from '@angular/common';
-import { Component, computed, inject, input, signal } from '@angular/core';
+import { Component, computed, inject, input, output, signal } from '@angular/core';
+import { FormsModule } from '@angular/forms';
+import { firstValueFrom } from 'rxjs';
 import {
   NormalizedTextLayer,
   TextLayerItem,
@@ -13,7 +15,7 @@ export type ReaderViewMode = 'translated' | 'original' | 'split';
 @Component({
   selector: 'app-webtoon-viewer',
   standalone: true,
-  imports: [CommonModule],
+  imports: [CommonModule, FormsModule],
   template: `
     <section class="wb-dock-stack">
       <div class="viewer-bar">
@@ -103,8 +105,7 @@ export type ReaderViewMode = 'translated' | 'original' | 'split';
                         [style.top.%]="(layer.bbox[1] / page.dto.height) * 100"
                         [style.width.%]="(layer.bbox[2] / page.dto.width) * 100"
                         [style.height.%]="(layer.bbox[3] / page.dto.height) * 100"
-                        (mouseenter)="selectedLayer.set(layer)"
-                        (click)="selectedLayer.set(layer)"
+                        (click)="selectLayer(page.dto.pageIndex, layer)"
                         [title]="layer.sourceText + ' -> ' + layer.translatedText"
                       ></button>
                     }
@@ -126,26 +127,40 @@ export type ReaderViewMode = 'translated' | 'original' | 'split';
                 <span class="field-lbl">KAYNAK METİN</span>
                 <p class="mono-box">{{ layer.sourceText }}</p>
               </div>
-              <div>
-                <span class="field-lbl">TÜRKÇE ÇEVİRİ</span>
-                <p class="mono-box tr-box">{{ layer.translatedText }}</p>
+              <label class="wb-field">
+                <span>TÜRKÇE ÇEVİRİ (DÜZENLE)</span>
+                <textarea class="wb-input" rows="3" [(ngModel)]="layer.translatedText"></textarea>
+              </label>
+              <div class="edit-row">
+                <label class="wb-field">
+                  <span>Punto (px)</span>
+                  <input type="number" class="wb-input" [(ngModel)]="layer.fontSize" min="8" max="120" />
+                </label>
+                <label class="wb-field">
+                  <span>Renk (#hex)</span>
+                  <input type="text" class="wb-input" [(ngModel)]="layer.textColor" />
+                </label>
               </div>
               <div class="meta-grid">
-                <span class="wb-tag">Konteyner: {{ layer.containerType }}</span>
-                <span class="wb-tag">Arketip: {{ layer.fontFamily }}</span>
-                <span class="wb-tag">Ağırlık: {{ layer.fontWeight }}{{ layer.isItalic ? ' / İtalik' : '' }}</span>
-                <span class="wb-tag">Font: {{ layer.fontSize }}px</span>
-                <span class="wb-tag">
-                  <i class="swatch" [style.background]="layer.textColor"></i> {{ layer.textColor }}
-                </span>
-                @if (layer.strokeWidth > 0) {
-                  <span class="wb-tag">
-                    <i class="swatch" [style.background]="layer.strokeColor"></i> Kontur {{ layer.strokeWidth }}px
-                  </span>
-                }
+                <span class="wb-tag">{{ layer.containerType }}</span>
+                <span class="wb-tag">{{ layer.fontFamily }} / {{ layer.fontWeight }}</span>
                 <span class="wb-tag">Temizlik: {{ layer.inpaintTier }}</span>
-                <span class="wb-tag">BBox: [{{ layer.bbox.join(', ') }}]</span>
               </div>
+
+              @if (chapterId()) {
+                <button
+                  type="button"
+                  class="wb-btn-primary"
+                  [disabled]="savingEdit()"
+                  (click)="applyLayerEdit()"
+                >
+                  <i class="ri-refresh-line"></i>
+                  {{ savingEdit() ? 'Yeniden Basılıyor...' : 'Yeniden Render Et' }}
+                </button>
+                @if (editStatus()) {
+                  <small class="wb-sub">{{ editStatus() }}</small>
+                }
+              }
             </div>
           </aside>
         }
@@ -169,12 +184,11 @@ export type ReaderViewMode = 'translated' | 'original' | 'split';
       .bubble-box { position: absolute; z-index: 2; border: 2px dashed var(--wb-accent-10); background: rgba(217, 56, 30, 0.14); cursor: pointer; padding: 0; }
       .bubble-box.selected, .bubble-box:hover { border: 2px solid #00a651; background: rgba(0, 166, 81, 0.2); }
       .inspector-dock { position: sticky; top: 106px; background: var(--wb-surface-60); border-left: 2px solid var(--wb-border); border-bottom: 2px solid var(--wb-border); }
-      .inspector-body { padding: 0.9rem; display: flex; flex-direction: column; gap: 0.75rem; }
+      .inspector-body { padding: 0.9rem; display: flex; flex-direction: column; gap: 0.65rem; }
+      .edit-row { display: grid; grid-template-columns: 1fr 1fr; gap: 0.5rem; }
       .field-lbl { display: block; font-family: var(--wb-font-mono); font-size: 0.72rem; font-weight: 700; color: var(--wb-ink-muted); margin-bottom: 0.25rem; }
       .mono-box { margin: 0; padding: 0.55rem; border: 2px solid var(--wb-border); background: var(--wb-elevated-60); font-size: 0.85rem; line-height: 1.4; }
-      .tr-box { background: var(--wb-tr-highlight); border-color: var(--wb-accent-10); font-weight: 700; }
       .meta-grid { display: flex; flex-wrap: wrap; gap: 0.35rem; }
-      .swatch { display: inline-block; width: 10px; height: 10px; border: 1px solid #141413; }
       @media (max-width: 960px) { .viewer-grid.has-inspector { grid-template-columns: 1fr; } .inspector-dock { position: static; border-left: none; border-top: 2px solid var(--wb-border); } }
     `,
   ],
@@ -182,10 +196,15 @@ export type ReaderViewMode = 'translated' | 'original' | 'split';
 export class WebtoonViewerComponent {
   readonly apiClient = inject(ApiClientService);
   readonly pages = input.required<TranslatedPageResultDto[]>();
+  readonly chapterId = input<string | null>(null);
+  readonly pageUpdated = output<TranslatedPageResultDto>();
 
   readonly viewMode = signal<ReaderViewMode>('translated');
   readonly showBubbleOverlay = signal<boolean>(true);
   readonly selectedLayer = signal<NormalizedTextLayer | null>(null);
+  readonly selectedPageIndex = signal<number>(0);
+  readonly savingEdit = signal<boolean>(false);
+  readonly editStatus = signal<string | null>(null);
 
   readonly viewModeLabel = computed(() => {
     switch (this.viewMode()) {
@@ -205,6 +224,35 @@ export class WebtoonViewerComponent {
   readonly totalBubbles = computed(() =>
     this.parsedPages().reduce((acc, item) => acc + item.layers.length, 0)
   );
+
+  selectLayer(pageIndex: number, layer: NormalizedTextLayer): void {
+    this.selectedPageIndex.set(pageIndex);
+    this.selectedLayer.set({ ...layer });
+    this.editStatus.set(null);
+  }
+
+  async applyLayerEdit(): Promise<void> {
+    const cid = this.chapterId();
+    const edited = this.selectedLayer();
+    if (!cid || !edited || this.savingEdit()) return;
+
+    const pIdx = this.selectedPageIndex();
+    const targetPage = this.parsedPages().find((p) => p.dto.pageIndex === pIdx);
+    if (!targetPage) return;
+
+    const merged = targetPage.layers.map((l) => (l.blockId === edited.blockId ? edited : l));
+    this.savingEdit.set(true);
+    this.editStatus.set(null);
+    try {
+      const updatedDto = await firstValueFrom(this.apiClient.reRenderPageLayers(cid, pIdx, merged));
+      this.pageUpdated.emit(updatedDto);
+      this.editStatus.set('Sayfa katmanı tahribatsız olarak yeniden render edildi.');
+    } catch (err: unknown) {
+      this.editStatus.set(err instanceof Error ? err.message : 'Yeniden render başarısız.');
+    } finally {
+      this.savingEdit.set(false);
+    }
+  }
 
   private parseLayers(rawJson: string | null | undefined): NormalizedTextLayer[] {
     if (!rawJson) return [];
