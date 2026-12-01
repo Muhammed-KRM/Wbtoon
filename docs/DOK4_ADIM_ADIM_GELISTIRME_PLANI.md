@@ -80,6 +80,12 @@ Platform tek bir çalışma şekline hapsedilmez; aşağıdaki **4 esnek çalı�
    - Kullanıcı her seri veya indirme için hedefi seçebilir: (1) **Cihazda Seçilen Tam Klasör** (PC klasör seçici / Android SAF), (2) **Kullanıcının Google Drive'ında Seçtiği Klasör** (OAuth2), (3) **Platform Bulutu** (`MinIO` / `Cloudflare R2`).
 8. **Çok Gelişmiş Veritabanı Log, Fonksiyon/Değişken İzleme ve Hata Kayıt Sistemi (`DiagnosticLogEngine`):**
    - Her fonksiyon çağrısını, kritik giriş/yerel/çıkış değişken özetlerini (hassas veriler maskeli), süre/bellek/VRAM metriklerini, dış LLM API istek/yanıtlarını ve oluşan istisnaları **yapısal olarak veritabanına** kaydeder (bkz. Bölüm 3.5).
+9. **Birebir Görsel Tipografi, Renk, Kontur ve Baloncuksuz Stil Klonlama (`Style & Font Cloning`):**
+   - Sistem hiçbir sahneye tek tip düz siyah/beyaz yazı dayatmaz; orijinal eserin görsel ruhunu otomatik analiz ederek Türkçeye taşır:
+   - **Renk & Efekt Klonlama:** Harf çekirdeği maskesinden gerçek yazı rengi (`fg_rgb` — kırmızıysa kırmızı, altın sarısıysa sarı, siyahsa siyah), dikey renk geçişi (`linear_gradient`), dış kontur rengi ve piksel kalınlığı (`stroke_rgb`, `stroke_width`), gölge (`drop_shadow`) ve sistem pencereleri için dış ışıma (`outer_glow`) çıkarılır.
+   - **Kalınlık, İtalik & Açı Klonlama:** Mesafe dönüşümü (`Stroke Width / Cap Height` oranı) ile kalınlık (`Light`, `Regular`, `Bold`, `Black`), Sobel dikey eğim histogramı ile italiklik (`is_italic`) ve `minAreaRect` poligon açısı ile döndürme açısı (`rotation_deg`) birebir korunur.
+   - **6 Konteyner & Baloncuksuz Serbest Metin Desteği:** `speech_bubble` (standart konuşma), `scream_jagged` (dikenli bağırma balonu), `thought_whisper` (bulut/kesikli iç ses), `narration_box` (köşeli anlatıcı/Murim kutusu), `system_window` (Manhwa RPG/Statü penceresi) ve **`free_text_or_sfx` (baloncuksuz doğrudan çizim üstü yazı / ses efekti — dikdörtgen boyamadan sadece harf iskelet maskesini `LaMa` ile silip orijinal renk/kontur/açıyla geri basma)**.
+   - **Çoklu Font Ailesi Eşleştirme:** 8 çizgi roman tipografi arketipi + `%100` Türkçe glif (`ğĞüÜşŞıİöÖçÇÂâ`) doğrulamalı açık lisanslı (SIL OFL) yerleşik font paketi ve kullanıcı özel `.ttf/.otf` yükleme desteği.
 
 ---
 
@@ -181,6 +187,7 @@ Geliştirme makinesindeki aktif yerel proxy üzerinde `/v1/models` sorgusu ve ca
 | **`Koharu` (`koharu.rs`)** | `ONNX Runtime` + `Tauri` + tahribatsız katmanlı proje formatı (balonların sonradan elle düzenlenebilmesi). | Çok kullanıcılı kuyruk, tarayıcı yakalama ve mobil destek eklendi. |
 | **`Mangayomi`** | `Flutter + Rust` ile iOS/Android'de sıfır-OOM 120 fps dikey okuyucu. | Üzerine `Kotlin` `MediaProjection` Bubble Translate ve `Direct/Server` çift modlu AI eklendi. |
 | **`SmartStitch` & `Translumo`** | Satır varyansı bazlı oluk kesimi; Windows `WGC` + tıklama-geçiren `WS_EX_LAYERED \| WS_EX_TRANSPARENT` şeffaf overlay. | `Translumo`'daki `PythonNet` C#-Python aynı-process çökmesi → tamamen ayrı HTTP/Redis process izolasyonuyla çözüldü. |
+| **`manga-image-translator` & `BallonsTranslator` + Sahne Metni Stil Ayrıştırma (2025–2026)** | Harf çekirdek maskesi üzerinde `LAB K-Means` ile `fg_color` çıkarımı, morfolojik halka (`dilate - mask`) + `distanceTransform` ile dış kontur (`stroke_color`, `stroke_width`) ve harf kalınlığı (`Bold/Light`) ölçümü, `minAreaRect` açılı metin döndürme, 6'lı balon/sistem-penceresi/serbest-metin sınıflandırması ve stil vektörüyle font arketipi eşleştirme. | İngilizce/Japonca çizgi roman fontlarında Türkçe `ğ, Ğ, ş, Ş, ı, İ` eksik kalıp `□` kutucuk basması ve difüzyon tabanlı metin üreteçlerinin (`DiffSTE` vb.) uzun Türkçe kelimelerde harf bozması + 8–12 GB VRAM tüketmesi → `< 5 ms` morfolojik renk/kontur/kalınlık/eğim çıkarımı + hafif ONNX stil sınıflandırıcı + `%100` Türkçe glif doğrulamalı 8 arketip vektörel font ailesi + 2x supersampled RGBA katmanlı render (4 GB GTX 1650 & mobil uyumlu). |
 
 ---
 
@@ -333,16 +340,20 @@ src\ai-worker\
 │   │   ├── stitcher.py                                  # SmartStitch (genislik esitleme + birlestirme) & SmartSplit (satir varyansi ile oluk kesme)
 │   │   ├── detector.py                                  # Balon poligonu, cok-satirli paragraf birlestirme (_merge_bubble_lines), harf maskesi ve varyans analizi
 │   │   ├── ocr_router.py                                # Secilen motora gore OCR yonlendirmesi + site filigran/URL koruma filtresi (is_watermark_or_url_text)
-│   │   ├── inpainter.py                                 # Duz-Balon <2ms dolgu + LaMa ONNX / cok-olcekli OpenCV onarimi
-│   │   ├── typesetter.py                                # Balon ic dikdortgen hesabi, ikili arama font boyutu, Turkce glyph fontlari, kontur ve katman JSON
+│   │   ├── style_analyzer.py                            # [Faz 3.4] Harf maskesinden fg_rgb, degrade, stroke_rgb/width, Bold/Italic/aci ve 6 konteyner sinifi cikarimi
+│   │   ├── font_matcher.py                              # [Faz 3.4] Gorsel stil vektoru + LLM style_hint ile 8 Turkce OFL font arketipi eslestirici
+│   │   ├── inpainter.py                                 # Duz-Balon <2ms dolgu + LaMa ONNX (baloncuksuz metinde yalnizca harf iskelet maskesiyle)
+│   │   ├── typesetter.py                                # 2x RGBA supersampled renkli/konturlu/egimli/golgeli/isimli Turkce dizgi ve katman JSON'u
 │   │   └── orchestrator.py                              # Canli/Studyo analizi (/v1/analyze) ve hibrit render (/v1/render) orkestratoru
-│   ├── fonts\                                           # Turkce karakter (g,u,s,i,I,o,c) tam destekli acik lisansli cizgi roman fontlari (.ttf/.otf)
+│   ├── fonts\                                           # 8 tipografi arketipi (dialogue_sans, shout_action, thought_italic, narration_serif, system_ui, horror_demonic vb.) altinda %100 Turkce glif dogrulamali SIL OFL font paketi
 │   └── server.py                                        # FastAPI ic HTTP sunucusu (/health, /v1/analyze, /v1/render)
 └── tests\
     ├── test_stitcher.py                                 # Kesilmis balonlu yapay dikey seritlerin oluktan guvenli bolunme testi
     ├── test_vram_manager.py                             # LOW_VRAM_MODE sira degistirmede bellek sizintisi olmadiginin testi
     ├── test_inpainter.py                                # Duz-balon varyans esigi ve LaMa maske onarim testi
-    └── test_typesetter.py                               # Turkce uzun metinlerin balon disina tasmadiginin ve karakterlerin kirilmadiginin testi
+    ├── test_typesetter.py                               # Turkce uzun metinlerin balon disina tasmadiginin ve karakterlerin kirilmadiginin testi
+    ├── test_orchestrator.py                             # Filigran/URL koruma ve uc-uca analiz/render testi
+    └── test_style_cloning.py                            # [Faz 3.4] Kirmizi/mavi renk, kontur kalinligi, Bold/Italic, egik aci ve baloncuksuz free_text testleri
 ```
 
 #### D. Ortak Evrensel Yakalama Çekirdeği (`TypeScript` — `src/packages/universal-capture/`)
@@ -451,7 +462,7 @@ src\mobile\
 | **`PaddleOCR-VL v1.6` / `GLM-OCR` / `Manga-OCR` / `Qwen3-VL`** | `src/ai-worker/wbtoon_ai/pipeline/ocr_router.py` |
 | **`Düz-Balon` + `LaMa` + `FLUX.1-Fill`** | `src/ai-worker/wbtoon_ai/pipeline/inpainter.py` + Mobil `OnnxMobileInpainter.kt` / `.swift` |
 | **`Gemini 3.5+ / 3.8 / 4`, `DeepSeek`, `Qwen`, `GPT-6`, `TranslateGemma`** | `UnifiedLlmClient.cs`, `ModelCatalogRegistry.cs`, `direct_llm_client.dart` |
-| **`SmartStitch` & `SmartSplit` + Türkçe Typesetter** | `src/ai-worker/wbtoon_ai/pipeline/stitcher.py`, `typesetter.py` |
+| **`SmartStitch` & `SmartSplit` + Stil Klonlamalı Türkçe Typesetter** | `src/ai-worker/wbtoon_ai/pipeline/stitcher.py`, `style_analyzer.py`, `font_matcher.py`, `typesetter.py`, `fonts/*` |
 | **`Angular 22.3` + `Rust (Tauri 2.13)` + `WGC`** | `src/web-desktop/src/app/*`, `src/web-desktop/src-tauri/src/*.rs` |
 | **`Flutter 3.50` + `ML Kit v2` + `Drift SQLite WAL`** | `src/mobile/lib/*`, `direct_mode_backend.dart`, `local_db.dart` |
 | **`Kotlin MediaProjection` & `Swift WKWebView`** | `src/mobile/android/.../*.kt`, `src/mobile/ios/*/*.swift` |
@@ -754,7 +765,7 @@ Birden fazla bağımsız bileşen paralel geliştirileceğinde aşağıdaki çal
 flowchart LR
     F0["Faz 0: Tum Kurulumlar ve Altyapi"] --> F1["Faz 1: DB Log + Ayar Motoru + AI Tespit/OCR"]
     F1 --> F2["Faz 2: Temel Uctan Uca Ceviri MVP (Sayfa Ver -> Cevrilmis Gor)"]
-    F2 --> F3["Faz 3: Sozluk + Toplu Kuyruk + 3-Yonlu Depolama"]
+    F2 --> F3["Faz 3: Sozluk + Stil Klonlama + Kuyruk + Depolama"]
     F2 --> F4["Faz 4: Mobil MVP (Direct Mode + 120fps Okuyucu)"]
     F3 --> F5["Faz 5: Evrensel Tarayici ve Sirali Toplu Indirici"]
     F4 --> F5
@@ -886,8 +897,8 @@ flowchart LR
 
 ---
 
-#### Faz 3 — Akıllı Seri Kelime Havuzu, Toplu Kuyruk, Heartbeat ve 3-Yönlü Depolama
-*Hedef:* Okunan seriye göre tutarlı çeviri (kelime havuzu), çoklu bölüm kuyruğu, zombi kurtarma ve Yerel Klasör / Google Drive / Bulut seçimi.
+#### Faz 3 — Akıllı Seri Kelime Havuzu, Birebir Yazı Stili/Font/Renk Klonlama, Toplu Kuyruk ve 3-Yönlü Depolama
+*Hedef:* Okunan seriye göre tutarlı çeviri (kelime havuzu), orijinal paneldeki renk/kontur/kalınlık/italik/eğim/font/baloncuksuz stil özelliklerinin Türkçeye birebir klonlanması, çoklu bölüm kuyruğu, zombi kurtarma ve Yerel Klasör / Google Drive / Bulut seçimi.
 
 - **Alt Faz 3.1 — Akıllı Seri Kelime Havuzu (`Glossary`) & `DeterministicGlossaryGuard`** *(Model: `Gemini 4 Carbon / Argon`, Subagent Branch `feat/glossary`)*
   - `GlossaryRetrievalService.cs` (`pgvector + pg_trgm` RRF hibrit arama), `GlossaryExtractConsumer.cs` (LLM'den yeni terim adayı çıkarma), `DeterministicGlossaryGuard.cs` (kilitli terim denetimi).
@@ -895,7 +906,14 @@ flowchart LR
   - `SafeLocalStorageProvider.cs`, `GoogleDriveStorageProvider.cs` (OAuth2 + klasör seçimi), `MinioR2StorageProvider.cs`.
 - **Alt Faz 3.3 — Heartbeat, Zombi Kurtarma & Toplu İndirme/Çeviri Orkestratörü** *(Model: `Gemini 4 Carbon / Argon`, Subagent Branch `feat/queue-health`)*
   - `PipelineStateTracker.cs` (15s heartbeat + RabbitMQ kuyruk farkındalığı), `BatchDownloadOrchestrator.cs` (duraklat/devam et/yeniden dene).
-- **Faz 3 Birleştirme & Çıkış Kapısı:** *(Model: `Gemini 4 Carbon / Argon`)* Tüm dallar merge + xUnit & Testcontainers testleri + Angular Sözlük & Drive UI bağlantısı → Devir `#004` + `git commit` + `git push`.
+- **Alt Faz 3.4 — Birebir Tipografi, Renk, Kontur, Kalınlık/Eğim Klonlama ve Baloncuksuz (`Free-Text / Sistem Penceresi / SFX`) Dizgi Motoru** *(Model: `Gemini 4 Carbon / Argon`, Subagent Branch `feat/style-cloning`)*
+  1. **6'lı Konteyner & Baloncuksuz Metin Sınıflandırması (`style_analyzer.py`):** Dairesellik (`4πA/P²`), köşe sayısı (`approxPolyDP`), HSV çerçeve doygunluğu ve kapalı kontur varlığı ile `speech_bubble`, `scream_jagged`, `thought_whisper`, `narration_box`, `system_window` ve `free_text_or_sfx` ayrımı. Baloncuksuz (`free_text_or_sfx`) metinlerde dikdörtgen boyama yerine yalnızca genişletilmiş harf iskelet maskesinin (`text_stroke_mask`) `LaMa ONNX`'e gönderilmesi (çizimin/arkaplanın korunması).
+  2. **Piksel Tabanlı Renk, Degrade ve Kontur Çıkarımı:** Erozyonlu harf çekirdeğinde `LAB K-Means` ile gerçek yazı rengi (`fg_rgb` — kırmızı, mavi, altın, siyah, beyaz vb.) ve dikey renk geçişi (`gradient`); morfolojik dış halka (`dilate - mask`) + `distanceTransform` ile dış kontur rengi (`stroke_rgb`) ve piksel kalınlığı (`stroke_width_px`) ölçümü.
+  3. **Kalınlık (`Bold`), İtalik ve Dönüş Açısı (`rotation_deg`) Analizi:** `2 * median(distanceTransform) / cap_height` oranıyla `Light / Regular / Bold / Black` ağırlık tespiti; Sobel dikey eğim açısıyla `is_italic`; `cv2.minAreaRect` ile eğik/dinamik metin açısının (`-45°..+45°`) çıkarılması.
+  4. **8 Arketipli Türkçe Çizgi Roman Font Eşleştirici (`font_matcher.py` + `wbtoon_ai/fonts/`):** Görsel stil vektörü + sıfır ek maliyetli LLM `style_hint` alanıyla (`normal`, `shout`, `whisper`, `system`, `narration`, `handwritten`, `demonic`, `sfx`) `%100` Türkçe glif (`ğĞüÜşŞıİöÖçÇÂâ`) doğrulamalı SIL OFL font ailelerine (`Regular/Bold/Italic/Black`) eşleme ve kullanıcı özel font yükleme desteği.
+  5. **Zengin Katmanlı Render (`typesetter.py` + `TextLayerDto` + Angular Ön-İzleme):** 2x supersampled `RGBA` katman üzerinde renk/degrade, dış kontur, gölge (`drop_shadow`), sistem penceresi dış ışıması (`outer_glow`) ve açılı döndürme (`BICUBIC`) ile çizim üstüne pürüzsüz birleştirme; tüm stil meta verisinin `TextLayerDto` ve Angular `WebtoonViewerComponent` balon denetleyicisine aktarılması.
+  6. **Birim & Görsel Doğrulama Testleri (`test_style_cloning.py`):** Kırmızı bağırma yazısı, siyah konturlu beyaz baloncuksuz çizim üstü metin, mavi Manhwa sistem penceresi, italik iç ses ve `20°` eğimli SFX üzerinde renk (`ΔE < 10`), ağırlık (`Bold` vs `Regular`), kontur ve arka plan koruma testleri.
+- **Faz 3 Birleştirme & Çıkış Kapısı:** *(Model: `Gemini 4 Carbon / Argon`)* `feat/glossary`, `feat/storage`, `feat/queue-health` ve `feat/style-cloning` dalları birleştirilir → xUnit & Testcontainers + `test_style_cloning.py` pytest + Angular Sözlük/Drive/Stil Önizleme bağlantısı + çok stilli webtoon panelinde canlı doğrulama → Devir `#004` + `git commit` + `git push`.
 
 ---
 

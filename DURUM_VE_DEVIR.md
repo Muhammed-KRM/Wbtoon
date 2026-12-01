@@ -34,7 +34,8 @@
 - Başlatma: `.\baslat.bat` | Güvenli durdurma: `.\durdur.bat` | Tüm test/kalite kapısı: `powershell -ExecutionPolicy Bypass -File infra\scripts\quality-gate.ps1`.
 
 ## 5. Sıradaki İlk İş
-- **Faz 3 — Akıllı Seri Kelime Havuzu (`Glossary`), Toplu Kuyruk, Heartbeat ve 3-Yönlü Depolama:**
+- **Faz 3 — Akıllı Seri Kelime Havuzu (`Glossary`), Birebir Yazı Stili/Font/Renk Klonlama, Toplu Kuyruk, Heartbeat ve 3-Yönlü Depolama:**
   1. **Faz 3.1:** `GlossaryRetrievalService` (`pgvector + pg_trgm` RRF hibrit arama), `DeterministicGlossaryGuard`, `GlossaryExtractConsumer` ve Angular Sözlük (`glossary`) ekranı.
   2. **Faz 3.2:** 3-Yönlü Stream Depolama (`GoogleDriveStorageProvider` + `MinioR2StorageProvider` tamamlama).
   3. **Faz 3.3:** `PipelineStateTracker` (15sn heartbeat + RabbitMQ zombi kurtarma) ve `BatchDownloadOrchestrator`.
+  4. **Faz 3.4:** Birebir Tipografi, Renk (`fg_rgb`/degrade), Kontur (`stroke_rgb/width`), Kalınlık/İtalik/Açı Klonlama ve Baloncuksuz (`Free-Text` / `Sistem Penceresi` / `SFX`) Dizgi Motoru (`style_analyzer.py`, `font_matcher.py`, 8 Türkçe SIL OFL font arketipi, `test_style_cloning.py`).
