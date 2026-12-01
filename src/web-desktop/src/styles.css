@@ -37,24 +37,24 @@
 
 [data-theme='dark'] {
   /* 60% Primary Surface: Warm Sumi Obsidian & Bone Ink */
-  --wb-bg-60: #121210;
-  --wb-surface-60: #1a1917;
-  --wb-elevated-60: #22201d;
-  --wb-input-bg: #10100e;
-  --wb-hover-surface: #2d2b26;
+  --wb-bg-60: #161513;
+  --wb-surface-60: #1f1e1b;
+  --wb-elevated-60: #272521;
+  --wb-input-bg: #121110;
+  --wb-hover-surface: #38352f;
   --wb-ink: #f0ece1;
-  --wb-ink-muted: #a8a296;
+  --wb-ink-muted: #aba498;
   --wb-tr-highlight: #2b2118;
 
   /* 30% Structural Chrome & Crisp Framing */
-  --wb-chrome-30: #0b0b0a;
+  --wb-chrome-30: #0c0c0b;
   --wb-chrome-text: #f3efe6;
   --wb-chrome-muted: #a8a296;
   --wb-chrome-divider: #2e2c27;
   --wb-subbar-30: #252420;
-  --wb-border: #524e46;
-  --wb-shadow-hard: #000000;
-  --wb-border-subtle: #36332e;
+  --wb-border: #6b655b;
+  --wb-shadow-hard: #f3efe6;
+  --wb-border-subtle: #3d3933;
 
   /* 10% High-Contrast Accent & Live Status */
   --wb-accent-10: #e04328;
@@ -158,7 +158,7 @@ textarea {
   align-items: center;
   gap: 0.45rem;
   padding: 0.48rem 0.9rem;
-  border: 2px solid var(--wb-border);
+  border: 2px solid var(--wb-shadow-hard);
   font-size: 0.84rem;
   font-weight: 700;
   cursor: pointer;
@@ -212,12 +212,13 @@ button:disabled {
   display: inline-flex;
   align-items: center;
   justify-content: center;
-  border: 2px solid var(--wb-border);
+  border: 2px solid var(--wb-shadow-hard);
   background: var(--wb-surface-60);
   color: var(--wb-ink);
   font-size: 1.15rem;
   cursor: pointer;
   position: relative;
+  box-shadow: 2px 2px 0 var(--wb-shadow-hard);
 }
 
 .wb-icon-sq.active {

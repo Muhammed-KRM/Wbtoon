@@ -9,15 +9,15 @@
 ## 1. Aktif Devir Kimliği
 | Alan | Değer |
 | :--- | :--- |
-| **Devir Numarası** | **`#008`** (Faz 5.5 UX + Koyu Retro Mod + İkon Audit — `ri-book-marked-line` düzeltmesi, 2 bölgeli kare menü, ilk ekrandan doğrudan çeviri & 60-30-10 Dark/Light Mode) |
-| **Son Güncelleme (ISO-8601)** | `2026-12-01T17:29:00+03:00` |
+| **Devir Numarası** | **`#008`** (Faz 5.5 Final — 60-30-10 Koyu Retro Mod + Beyaz Çerçeve/Gölge, İkon Audit & Doğrudan İşlem Yaptıran UX) |
+| **Son Güncelleme (ISO-8601)** | `2026-12-01T17:36:30+03:00` |
 | **Ortam / Donanım** | `Windows`, `NVIDIA GeForce GTX 1650 (4096 MiB)`, `15.9 GB RAM`, `.NET 10.0.403`, `Python 3.12.16 (.venv)`, `ONNX Runtime 1.24.4 CUDA`, `Angular 22.3 / Node v26.13.0`, `Flutter 3.50.1 / Dart 3.14.0`, `Rust/Cargo 1.100.1`, `adb 37.0.3`, `Docker 29.8.1` |
 | **Aktif Test / Kalite Kapısı** | `.NET UnitTests: 28/28 PASS` \| `.NET IntegrationTests: 5/5 PASS` \| `Python ruff: 0 Error` \| `Python pytest: 30/30 PASS` \| `TS universal-capture Vitest: 4/4 PASS` \| `RemixIcon Audit: 3229/3229 glif PASS` \| `Angular Vitest: 9/9 PASS (0 Warning)` \| `Flutter test: 6/6 PASS` \| `Rust cargo test: 4/4 PASS` \| **Toplam: 86/86 Test PASS** |
 | **Aktif Branch / Uzak Repo** | `main` (`https://github.com/Muhammed-KRM/Wbtoon.git`) |
 
 ## 2. Tamamlanan İşler Geçmişi (`Devir #008 .. #001`)
 - ✅ **Devir #008 (Faz 5.5 Final — Retro Dark Mode, Görünmeyen İkon Düzeltmesi & Doğrudan İşlem Yaptıran UX):**
-  - **60-30-10 Retro Koyu Mod + Tek Tıkla Kağıt Modu Geçişi:** `ThemeService` (`src/web-desktop/src/app/core/services/theme.service.ts`) + `[data-theme='dark']` Sıcak Sumi Obsidian (`#121210` / `#1A1917` / `#252420` / `#524E46` / `#E04328`) paleti tanımlandı; tüm bileşenlerdeki sabit `#ffffff` renkleri CSS değişkenlerine taşındı (`app.css` `4kB` bütçe uyarısı dahil **0 Uyarı**). `src/mobile/lib/main.dart` Flutter kabuğuna da `ThemeMode.dark` + AppBar'a tema geçiş butonu eklendi.
+  - **60-30-10 Retro Koyu Mod + Tek Tıkla Kağıt Modu Geçişi:** `ThemeService` (`src/web-desktop/src/app/core/services/theme.service.ts`) + `[data-theme='dark']` Sıcak Sumi Obsidian (`#161513` / `#1F1E1B` / `#252420` / `#E04328`) paleti ve butonlarda tek parça kırık beyaz (`#F3EFE6`) çerçeve + sert ofset gölge tanımlandı; tüm bileşenlerdeki sabit `#ffffff` renkleri CSS değişkenlerine taşındı (`ng build` **0 Uyarı / 0 Hata**). `src/mobile/lib/main.dart` Flutter kabuğuna da `ThemeMode.dark` + AppBar'a tema geçiş butonu eklendi.
   - **Görünmeyen İkon Düzeltmesi & Otomatik İkon Kapısı:** Bozuk `ri-book-mark-line` sınıfı `ri-book-marked-line` olarak düzeltildi; `infra/scripts/quality-gate.ps1` Stage `[4/6]` içine projedeki tüm `ri-*` sınıflarını `remixicon.css` glifleriyle karşılaştıran otomatik denetim eklendi.
   - **2 Bölgeli Kare Menü & İlk Ekrandan Doğrudan İşlem Yaptıran `/home` UX'i:** Sol ray 4 net Ana İşlem (`BAŞLA`, `ÇEVİR`, `SİTEDEN`, `OKU`) + altta katlanır `[ ARAÇ ]` (`SÖZLÜK`, `KUYRUK`, `AYAR`, `LOG`) yapısına geçirildi. `HomeHubComponent` (`/home`) 3 büyük sekmeyle başka ekrana yönlendirmeden doğrudan ilk ekranda dosya yükleyip çevirerek okumayı veya URL'den bölüm çekmeyi başlattı; `/studio` ve `/browser` içindeki teknik/gelişmiş alanlar varsayılan kapalı `[ Ek Seçenekler ]` altında sadeleştirildi.
 - ✅ **Devir #007 (Faz 5.5 İlk Geçiş — 60-30-10 Retro-Webtoon Keskin Tasarım & Görev-Odaklı UX):** (`3c756ad`).
