@@ -2,8 +2,9 @@
 
 from __future__ import annotations
 
+import re
 import statistics
-from collections.abc import Callable
+from collections.abc import Callable, Sequence
 from typing import Any, Literal
 
 import cv2
@@ -25,6 +26,43 @@ def _create_rapidocr_recognizer(use_cuda: bool = True) -> RapidOCR:
 def _clean_ocr_text(raw: str) -> str:
     """Normalize internal whitespace and trim surrounding spaces."""
     return " ".join(raw.split())
+
+
+_URL_REGEX = re.compile(
+    r"(https?://|www\.|discord\.gg|\b[a-z0-9-]{3,}\.(?:com|net|org|gg|io|me|to|xyz|co)\b)",
+    re.IGNORECASE,
+)
+
+_WATERMARK_KEYWORDS = (
+    "asurascans",
+    "asurascams",
+    "asuratoon",
+    "reaperscans",
+    "flamescans",
+    "luminousscans",
+    "manhuaplus",
+    "webtoonscom",
+)
+
+
+def is_watermark_or_url_text(
+    text: str,
+    bbox: Sequence[int] | None = None,
+    line_count: int = 1,
+) -> bool:
+    """Return True for short scanlation site watermarks or URL banners so art is untouched."""
+    cleaned = _clean_ocr_text(text)
+    if not cleaned or line_count > 2 or len(cleaned) > 40:
+        return False
+
+    if _URL_REGEX.search(cleaned):
+        return True
+
+    compact = re.sub(r"[^a-z0-9]", "", cleaned.lower())
+    if not compact:
+        return False
+
+    return any(keyword in compact for keyword in _WATERMARK_KEYWORDS)
 
 
 def _infer_language(text: str, lang_hint: str) -> str:
@@ -50,12 +88,11 @@ def _infer_language(text: str, lang_hint: str) -> str:
     return "unknown"
 
 
-def _extract_crop_text(engine: Any, crop_bgr: np.ndarray) -> tuple[str, float]:
+def _extract_crop_text(engine: Any, crop_bgr: np.ndarray, line_count: int = 1) -> tuple[str, float]:
     """Run RapidOCR recognition on a cropped region, handling single & multi-line crops."""
-    crop_h, crop_w = crop_bgr.shape[:2]
     lines: list[tuple[float, str, float]] = []
 
-    if crop_h <= crop_w * 0.65:
+    if line_count <= 1:
         rec_res, _ = engine(crop_bgr, use_det=False, use_cls=True, use_rec=True)
         if rec_res:
             for item in rec_res:
@@ -74,6 +111,15 @@ def _extract_crop_text(engine: Any, crop_bgr: np.ndarray) -> tuple[str, float]:
                     text = _clean_ocr_text(str(raw_text))
                     if text:
                         lines.append((y_top, text, float(score)))
+
+    if not lines:
+        rec_res, _ = engine(crop_bgr, use_det=False, use_cls=True, use_rec=True)
+        if rec_res:
+            for item in rec_res:
+                if len(item) >= 2 and isinstance(item[0], str):
+                    text = _clean_ocr_text(item[0])
+                    if text:
+                        lines.append((0.0, text, float(item[1])))
 
     if not lines:
         return "", 0.0
@@ -170,7 +216,7 @@ class OcrRouter:
                 y1 = min(img_h, y + h + pad_y)
                 crop_bgr = bgr_image[y0:y1, x0:x1]
 
-                text, conf = _extract_crop_text(engine, crop_bgr)
+                text, conf = _extract_crop_text(engine, crop_bgr, line_count=region.line_count)
                 lang = _infer_language(text, lang_hint)
                 recognized.append(
                     region.model_copy(

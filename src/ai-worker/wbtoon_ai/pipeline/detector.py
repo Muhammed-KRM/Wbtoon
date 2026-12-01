@@ -124,6 +124,152 @@ def _refine_solid_bubble_contour(
     return fallback_bbox
 
 
+def _boxes_overlap_ratio(a: tuple[int, int, int, int], b: tuple[int, int, int, int]) -> float:
+    ax0, ay0, aw, ah = a
+    bx0, by0, bw, bh = b
+    ix0 = max(ax0, bx0)
+    iy0 = max(ay0, by0)
+    ix1 = min(ax0 + aw, bx0 + bw)
+    iy1 = min(ay0 + ah, by0 + bh)
+    if ix1 <= ix0 or iy1 <= iy0:
+        return 0.0
+    inter = (ix1 - ix0) * (iy1 - iy0)
+    min_area = max(1, min(aw * ah, bw * bh))
+    return inter / min_area
+
+
+def _has_separating_border(
+    rgb_image: np.ndarray,
+    a_bbox: tuple[int, int, int, int],
+    b_bbox: tuple[int, int, int, int],
+    bg_luma: float,
+) -> bool:
+    """Return True if a dark bubble outline crosses the vertical gap between two boxes."""
+    top, bot = (a_bbox, b_bbox) if a_bbox[1] <= b_bbox[1] else (b_bbox, a_bbox)
+    gap_y0 = top[1] + top[3]
+    gap_y1 = bot[1]
+    if gap_y1 <= gap_y0 + 1:
+        return False
+
+    x0 = max(top[0], bot[0])
+    x1 = min(top[0] + top[2], bot[0] + bot[2])
+    if x1 <= x0 + 2:
+        x0 = min(top[0], bot[0])
+        x1 = max(top[0] + top[2], bot[0] + bot[2])
+
+    strip = rgb_image[gap_y0:gap_y1, x0:x1]
+    if strip.size == 0:
+        return False
+    row_means = np.mean(strip, axis=(1, 2))
+    # A solid dark outline row drops sharply below the bubble background luminance.
+    return bool(np.any(row_means < max(45.0, bg_luma - 75.0)))
+
+
+def _should_merge_blocks(rgb_image: np.ndarray, a: TextBlock, b: TextBlock) -> bool:
+    ax, ay, aw, ah = a.bbox
+    bx, by, bw, bh = b.bbox
+
+    # Never merge two blocks that sit side-by-side on the same horizontal row with wide gap
+    horiz_overlap = min(ax + aw, bx + bw) - max(ax, bx)
+    center_dx = abs((ax + aw / 2.0) - (bx + bw / 2.0))
+    if horiz_overlap <= 0 and center_dx > max(aw, bw) * 0.6:
+        return False
+
+    top_y = max(ay, by)
+    bot_y = min(ay + ah, by + bh)
+    gap_y = max(0, top_y - bot_y)
+    min_h = max(1, min(ah, bh))
+    if gap_y > min_h * 1.8:
+        return False
+
+    if (
+        a.is_solid_bubble
+        and b.is_solid_bubble
+        and a.bubble_mask_bbox
+        and b.bubble_mask_bbox
+        and _boxes_overlap_ratio(a.bubble_mask_bbox, b.bubble_mask_bbox) >= 0.5
+    ):
+        bg_diff = max(abs(a.bg_rgb[i] - b.bg_rgb[i]) for i in range(3))
+        if bg_diff <= 28:
+            bg_luma = sum(a.bg_rgb) / 3.0
+            return not _has_separating_border(rgb_image, a.bbox, b.bbox, bg_luma)
+
+    if horiz_overlap > min(aw, bw) * 0.25 and gap_y <= min_h * 1.65:
+        bg_luma = sum(a.bg_rgb) / 3.0
+        return not _has_separating_border(rgb_image, a.bbox, b.bbox, bg_luma)
+    return False
+
+
+def _merge_bubble_lines(
+    rgb_image: np.ndarray,
+    blocks: list[TextBlock],
+    segment_index: int,
+    solid_variance_threshold: float,
+) -> list[TextBlock]:
+    """Group multi-line OCR detections belonging to the same speech bubble into one block."""
+    if len(blocks) <= 1:
+        return blocks
+
+    n = len(blocks)
+    parent = list(range(n))
+
+    def find(i: int) -> int:
+        while parent[i] != i:
+            parent[i] = parent[parent[i]]
+            i = parent[i]
+        return i
+
+    for i in range(n):
+        for j in range(i + 1, n):
+            if _should_merge_blocks(rgb_image, blocks[i], blocks[j]):
+                ri, rj = find(i), find(j)
+                if ri != rj:
+                    parent[rj] = ri
+
+    groups: dict[int, list[TextBlock]] = {}
+    for i, blk in enumerate(blocks):
+        groups.setdefault(find(i), []).append(blk)
+
+    merged: list[TextBlock] = []
+    for new_idx, grp in enumerate(groups.values()):
+        if len(grp) == 1:
+            merged.append(grp[0].model_copy(update={"id": f"seg{segment_index}_tb{new_idx}"}))
+            continue
+
+        x0 = min(b.bbox[0] for b in grp)
+        y0 = min(b.bbox[1] for b in grp)
+        x1 = max(b.bbox[0] + b.bbox[2] for b in grp)
+        y1 = max(b.bbox[1] + b.bbox[3] for b in grp)
+        union_bbox = (x0, y0, max(1, x1 - x0), max(1, y1 - y0))
+        pts = [
+            Point2D(x=float(x0), y=float(y0)),
+            Point2D(x=float(x1), y=float(y0)),
+            Point2D(x=float(x1), y=float(y1)),
+            Point2D(x=float(x0), y=float(y1)),
+        ]
+        bubble_bbox, is_solid, bg_rgb, bg_var = _analyze_bubble_background(
+            rgb_image=rgb_image,
+            bbox=union_bbox,
+            solid_variance_threshold=solid_variance_threshold,
+        )
+        avg_hint = round(sum(b.font_size_hint for b in grp) / len(grp), 1)
+        merged.append(
+            TextBlock(
+                id=f"seg{segment_index}_tb{new_idx}",
+                polygon=pts,
+                bbox=union_bbox,
+                bubble_mask_bbox=bubble_bbox,
+                is_solid_bubble=is_solid,
+                bg_rgb=bg_rgb,
+                bg_variance=bg_var,
+                font_size_hint=avg_hint,
+                segment_index=segment_index,
+                line_count=len(grp),
+            )
+        )
+    return merged
+
+
 class TextDetector:
     """Detects webtoon text polygons and classifies bubble fill characteristics."""
 
@@ -199,4 +345,9 @@ class TextDetector:
                     segment_index=segment_index,
                 )
             )
-        return blocks
+        return _merge_bubble_lines(
+            rgb_image=rgb_image,
+            blocks=blocks,
+            segment_index=segment_index,
+            solid_variance_threshold=self.solid_variance_threshold,
+        )

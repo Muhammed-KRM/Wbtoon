@@ -1,0 +1,348 @@
+"""Turkish-safe webtoon typesetter with binary-search font fitting and contrast stroke."""
+
+from __future__ import annotations
+
+from collections.abc import Sequence
+from pathlib import Path
+from typing import Literal
+
+import cv2
+import numpy as np
+from PIL import Image, ImageDraw, ImageFont
+
+from wbtoon_ai.core.tracer import TraceCollector, trace_step
+from wbtoon_ai.schemas import TextBlock, TextLayerDto, TranslatedBlockInput
+
+TURKISH_SAMPLE_CHARS = "ğĞüÜşŞıİöÖçÇ"
+
+_WINDOWS_FONT_CANDIDATES = (
+    Path("C:/Windows/Fonts/segoeui.ttf"),
+    Path("C:/Windows/Fonts/arial.ttf"),
+    Path("C:/Windows/Fonts/tahoma.ttf"),
+)
+
+_LINUX_FONT_CANDIDATES = (
+    Path("/usr/share/fonts/truetype/dejavu/DejaVuSans.ttf"),
+    Path("/usr/share/fonts/truetype/liberation/LiberationSans-Regular.ttf"),
+    Path("/usr/share/fonts/truetype/noto/NotoSans-Regular.ttf"),
+)
+
+
+def _font_supports_turkish(font_path: Path) -> bool:
+    """Verify that a TrueType/OpenType font renders distinct glyphs for Turkish characters."""
+    try:
+        font = ImageFont.truetype(str(font_path), 20)
+        missing_mask = bytes(font.getmask("\ufffe"))
+        for ch in TURKISH_SAMPLE_CHARS:
+            ch_mask = bytes(font.getmask(ch))
+            if not ch_mask or ch_mask == missing_mask:
+                return False
+        return True
+    except OSError:
+        return False
+
+
+def resolve_turkish_font_path(custom_font_path: Path | None = None) -> Path | None:
+    """Resolve a TrueType font supporting all Turkish characters.
+
+    Search order:
+    1. Explicit ``custom_font_path`` (if provided)
+    2. Bundled fonts under ``wbtoon_ai/fonts/``
+    3. Windows system fonts (``segoeui.ttf``, ``arial.ttf``, ``tahoma.ttf``)
+    4. Linux DejaVu / Liberation / Noto fallbacks
+    """
+    candidates: list[Path] = []
+    if custom_font_path is not None:
+        candidates.append(custom_font_path)
+
+    fonts_dir = Path(__file__).resolve().parent.parent / "fonts"
+    if fonts_dir.is_dir():
+        for pattern in ("*.ttf", "*.otf"):
+            candidates.extend(sorted(fonts_dir.glob(pattern)))
+
+    candidates.extend(_WINDOWS_FONT_CANDIDATES)
+    candidates.extend(_LINUX_FONT_CANDIDATES)
+
+    for candidate in candidates:
+        if candidate.is_file() and _font_supports_turkish(candidate):
+            return candidate
+    return None
+
+
+def _compute_safe_inner_rect(
+    bbox: tuple[int, int, int, int],
+    img_w: int,
+    img_h: int,
+) -> tuple[int, int, int, int]:
+    """Compute padded inner rectangle clamped inside image bounds."""
+    bx, by, bw, bh = bbox
+    x0 = max(0, bx)
+    y0 = max(0, by)
+    x1 = min(img_w, bx + max(1, bw))
+    y1 = min(img_h, by + max(1, bh))
+    cw = max(1, x1 - x0)
+    ch = max(1, y1 - y0)
+
+    pad_x = max(2, min(10, round(cw * 0.05))) if cw > 24 else max(1, cw // 10)
+    pad_y = max(2, min(10, round(ch * 0.06))) if ch > 24 else max(1, ch // 10)
+
+    inner_x = x0 + pad_x
+    inner_y = y0 + pad_y
+    inner_w = max(4, cw - 2 * pad_x)
+    inner_h = max(4, ch - 2 * pad_y)
+    return inner_x, inner_y, inner_w, inner_h
+
+
+def _select_contrast_colors(
+    bg_rgb: Sequence[int],
+) -> tuple[tuple[int, int, int], tuple[int, int, int], str]:
+    """Choose dark or white fill and opposite outline stroke based on background luminance."""
+    r = int(np.clip(bg_rgb[0], 0, 255)) if len(bg_rgb) >= 1 else 255
+    g = int(np.clip(bg_rgb[1], 0, 255)) if len(bg_rgb) >= 2 else 255
+    b = int(np.clip(bg_rgb[2], 0, 255)) if len(bg_rgb) >= 3 else 255
+    luminance = 0.2126 * r + 0.7152 * g + 0.0722 * b
+    if luminance >= 140.0:
+        return (17, 17, 17), (255, 255, 255), "#111111"
+    return (255, 255, 255), (17, 17, 17), "#FFFFFF"
+
+
+def _measure_line_width(
+    draw: ImageDraw.ImageDraw,
+    text: str,
+    font: ImageFont.FreeTypeFont | ImageFont.ImageFont,
+    stroke_width: int,
+) -> int:
+    if not text:
+        return 0
+    left, _, right, _ = draw.textbbox((0, 0), text, font=font, stroke_width=stroke_width)
+    return int(right - left)
+
+
+def _split_long_word(
+    draw: ImageDraw.ImageDraw,
+    word: str,
+    font: ImageFont.FreeTypeFont | ImageFont.ImageFont,
+    max_width: int,
+    stroke_width: int,
+) -> list[str]:
+    """Break a single oversized word across lines so no line exceeds ``max_width``."""
+    pieces: list[str] = []
+    buf = ""
+    for ch in word:
+        candidate = buf + ch
+        if buf and _measure_line_width(draw, candidate, font, stroke_width) > max_width:
+            pieces.append(buf)
+            buf = ch
+        else:
+            buf = candidate
+    if buf:
+        pieces.append(buf)
+    return pieces
+
+
+def _wrap_text_greedy(
+    draw: ImageDraw.ImageDraw,
+    text: str,
+    font: ImageFont.FreeTypeFont | ImageFont.ImageFont,
+    max_width: int,
+    stroke_width: int,
+) -> str:
+    """Greedily wrap ``text`` using ``ImageDraw.textbbox`` widths."""
+    lines: list[str] = []
+    paragraphs = text.splitlines() or [""]
+    for para in paragraphs:
+        words = para.split()
+        if not words:
+            lines.append("")
+            continue
+        current = ""
+        for word in words:
+            candidate = f"{current} {word}" if current else word
+            if _measure_line_width(draw, candidate, font, stroke_width) <= max_width:
+                current = candidate
+                continue
+
+            if current:
+                lines.append(current)
+                current = ""
+
+            if _measure_line_width(draw, word, font, stroke_width) <= max_width:
+                current = word
+            else:
+                chunks = _split_long_word(draw, word, font, max_width, stroke_width)
+                lines.extend(chunks[:-1])
+                current = chunks[-1]
+        if current:
+            lines.append(current)
+    return "\n".join(lines)
+
+
+class TurkishTypesetter:
+    """Fits and renders Turkish translations inside bubble boxes without overflow."""
+
+    def __init__(
+        self,
+        font_path: Path | None = None,
+        min_pt: int = 10,
+        max_pt: int = 42,
+        stroke_width: int = 2,
+        color_order: Literal["RGB", "BGR"] = "RGB",
+    ) -> None:
+        self.font_path = resolve_turkish_font_path(font_path)
+        self.min_pt = min_pt
+        self.max_pt = max_pt
+        self.stroke_width = stroke_width
+        self.color_order = color_order
+        self._font_cache: dict[int, ImageFont.FreeTypeFont | ImageFont.ImageFont] = {}
+
+    def _load_font(self, size: int) -> ImageFont.FreeTypeFont | ImageFont.ImageFont:
+        cached = self._font_cache.get(size)
+        if cached is not None:
+            return cached
+        if self.font_path is not None:
+            font: ImageFont.FreeTypeFont | ImageFont.ImageFont = ImageFont.truetype(
+                str(self.font_path),
+                size=size,
+            )
+        else:
+            font = ImageFont.load_default(size=size)
+        self._font_cache[size] = font
+        return font
+
+    def _fit_text(
+        self,
+        draw: ImageDraw.ImageDraw,
+        text: str,
+        max_width: int,
+        max_height: int,
+    ) -> tuple[int, ImageFont.FreeTypeFont | ImageFont.ImageFont, str, tuple[int, int, int, int]]:
+        """Binary-search largest font size in ``[min_pt, max_pt]`` fitting inside box."""
+
+        def _try_size(
+            pt: int,
+        ) -> tuple[
+            bool,
+            ImageFont.FreeTypeFont | ImageFont.ImageFont,
+            str,
+            tuple[int, int, int, int],
+        ]:
+            font = self._load_font(pt)
+            wrapped = _wrap_text_greedy(draw, text, font, max_width, self.stroke_width)
+            spacing = max(2, round(pt * 0.18))
+            bbox = draw.multiline_textbbox(
+                (0, 0),
+                wrapped,
+                font=font,
+                spacing=spacing,
+                stroke_width=self.stroke_width,
+                align="center",
+            )
+            text_w = bbox[2] - bbox[0]
+            text_h = bbox[3] - bbox[1]
+            fits = text_w <= max_width and text_h <= max_height
+            return fits, font, wrapped, bbox
+
+        lo = self.min_pt
+        hi = self.max_pt
+        best: (
+            tuple[int, ImageFont.FreeTypeFont | ImageFont.ImageFont, str, tuple[int, int, int, int]]
+            | None
+        ) = None
+
+        while lo <= hi:
+            mid = (lo + hi) // 2
+            fits, font, wrapped, bbox = _try_size(mid)
+            if fits:
+                best = (mid, font, wrapped, bbox)
+                lo = mid + 1
+            else:
+                hi = mid - 1
+
+        if best is not None:
+            return best
+
+        # Extreme-stress fallback below min_pt so text still stays strictly inside box.
+        for pt in range(self.min_pt - 1, 5, -1):
+            fits, font, wrapped, bbox = _try_size(pt)
+            if fits or pt == 6:
+                return pt, font, wrapped, bbox
+
+        _, font, wrapped, bbox = _try_size(self.min_pt)
+        return self.min_pt, font, wrapped, bbox
+
+    @trace_step(service_name="Wbtoon.AiWorker")
+    def typeset(
+        self,
+        image: np.ndarray,
+        blocks: Sequence[TextBlock | TranslatedBlockInput],
+        trace: TraceCollector | None = None,
+    ) -> tuple[np.ndarray, list[TextLayerDto]]:
+        """Render translated Turkish strings into ``image`` and emit ``TextLayerDto`` metadata."""
+        if image.ndim != 3 or image.shape[2] < 3:
+            raise ValueError(f"Expected HxWx3 image, got shape {image.shape}")
+
+        rgb = (
+            cv2.cvtColor(image[:, :, :3], cv2.COLOR_BGR2RGB)
+            if self.color_order == "BGR"
+            else np.ascontiguousarray(image[:, :, :3], dtype=np.uint8)
+        )
+        pil_img = Image.fromarray(rgb, mode="RGB")
+        draw = ImageDraw.Draw(pil_img)
+        img_h, img_w = rgb.shape[:2]
+
+        layers: list[TextLayerDto] = []
+        for block in blocks:
+            if isinstance(block, TranslatedBlockInput):
+                block_id = block.block_id
+                source_text = block.source_text
+                translated_text = " ".join(block.translated_text.split())
+            else:
+                block_id = block.id
+                source_text = block.text
+                translated_text = " ".join(block.text.split())
+
+            if not translated_text:
+                continue
+
+            bx, by, bw, bh = (int(v) for v in block.bbox[:4])
+            inner_x, inner_y, inner_w, inner_h = _compute_safe_inner_rect(
+                (bx, by, bw, bh),
+                img_w=img_w,
+                img_h=img_h,
+            )
+
+            pt, font, wrapped, text_bbox = self._fit_text(draw, translated_text, inner_w, inner_h)
+            text_w = text_bbox[2] - text_bbox[0]
+            text_h = text_bbox[3] - text_bbox[1]
+            draw_x = inner_x + (inner_w - text_w) / 2.0 - text_bbox[0]
+            draw_y = inner_y + (inner_h - text_h) / 2.0 - text_bbox[1]
+            spacing = max(2, round(pt * 0.18))
+
+            fill_rgb, stroke_rgb, color_hex = _select_contrast_colors(block.bg_rgb)
+            draw.multiline_text(
+                (draw_x, draw_y),
+                wrapped,
+                font=font,
+                fill=fill_rgb,
+                spacing=spacing,
+                align="center",
+                stroke_width=self.stroke_width,
+                stroke_fill=stroke_rgb,
+            )
+
+            layers.append(
+                TextLayerDto(
+                    block_id=block_id,
+                    bbox=[bx, by, max(1, bw), max(1, bh)],
+                    source_text=source_text,
+                    translated_text=translated_text,
+                    font_size=pt,
+                    text_color_hex=color_hex,
+                )
+            )
+
+        out_rgb = np.array(pil_img, dtype=np.uint8)
+        out_img = (
+            cv2.cvtColor(out_rgb, cv2.COLOR_RGB2BGR) if self.color_order == "BGR" else out_rgb
+        )
+        return out_img, layers

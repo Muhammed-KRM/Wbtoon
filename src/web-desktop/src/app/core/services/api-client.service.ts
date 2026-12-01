@@ -1,0 +1,94 @@
+import { HttpClient } from '@angular/common/http';
+import { Injectable, inject, signal } from '@angular/core';
+import { Observable } from 'rxjs';
+import {
+  ChapterDetailDto,
+  ChapterSummaryDto,
+  TranslatePagesResponseDto,
+  TranslationQualityProfile,
+} from '../models/wbtoon.models';
+
+const STORAGE_KEY_API_ORIGIN = 'wbtoon.apiOrigin';
+const DEFAULT_API_ORIGIN = 'http://localhost:5301';
+
+export interface TranslateUploadPayload {
+  files: File[];
+  seriesTitle: string;
+  chapterNumber: number;
+  sourceLang: string;
+  targetLang: string;
+  profile: TranslationQualityProfile;
+  jobId?: string;
+}
+
+@Injectable({ providedIn: 'root' })
+export class ApiClientService {
+  private readonly http = inject(HttpClient);
+  readonly apiOrigin = signal<string>(this.loadInitialOrigin());
+
+  get apiBaseUrl(): string {
+    return `${this.apiOrigin()}/api/v1`;
+  }
+
+  setApiOrigin(origin: string): void {
+    const normalized = this.normalizeOrigin(origin);
+    this.apiOrigin.set(normalized);
+    if (typeof localStorage !== 'undefined') {
+      localStorage.setItem(STORAGE_KEY_API_ORIGIN, normalized);
+    }
+  }
+
+  checkHealth(): Observable<{ status: string; service: string }> {
+    return this.http.get<{ status: string; service: string }>(`${this.apiOrigin()}/health`);
+  }
+
+  translatePages(payload: TranslateUploadPayload): Observable<TranslatePagesResponseDto> {
+    const formData = new FormData();
+    for (const file of payload.files) {
+      formData.append('files', file, file.name);
+    }
+    formData.append('seriesTitle', payload.seriesTitle.trim() || 'Untitled Series');
+    formData.append('chapterNumber', String(payload.chapterNumber));
+    formData.append('sourceLang', payload.sourceLang);
+    formData.append('targetLang', payload.targetLang);
+    formData.append('profile', payload.profile);
+    if (payload.jobId) {
+      formData.append('jobId', payload.jobId);
+    }
+
+    return this.http.post<TranslatePagesResponseDto>(`${this.apiBaseUrl}/translate/pages`, formData);
+  }
+
+  getChapters(): Observable<ChapterSummaryDto[]> {
+    return this.http.get<ChapterSummaryDto[]>(`${this.apiBaseUrl}/translate/chapters`);
+  }
+
+  getChapterDetail(chapterId: string): Observable<ChapterDetailDto> {
+    return this.http.get<ChapterDetailDto>(`${this.apiBaseUrl}/translate/chapters/${chapterId}`);
+  }
+
+  buildStorageUrl(storageKey: string | null | undefined): string {
+    if (!storageKey) {
+      return '';
+    }
+    const clean = storageKey.replace(/^\/+/, '');
+    const encoded = clean
+      .split('/')
+      .map((part) => encodeURIComponent(part))
+      .join('/');
+    return `${this.apiBaseUrl}/translate/storage/${encoded}`;
+  }
+
+  private loadInitialOrigin(): string {
+    if (typeof localStorage === 'undefined') {
+      return DEFAULT_API_ORIGIN;
+    }
+    const saved = localStorage.getItem(STORAGE_KEY_API_ORIGIN);
+    return saved ? this.normalizeOrigin(saved) : DEFAULT_API_ORIGIN;
+  }
+
+  private normalizeOrigin(origin: string): string {
+    const trimmed = origin.trim().replace(/\/+$/, '');
+    return trimmed || DEFAULT_API_ORIGIN;
+  }
+}

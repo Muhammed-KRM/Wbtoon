@@ -39,11 +39,17 @@ try {
     }
 
     if (-not $SkipUi -and (Test-Path "src\web-desktop\package.json")) {
-        Write-Host "=== [4/4] Angular 22.3 Web UI Build ==="
+        Write-Host "=== [4/4] Angular 22.3 Web UI Test & Build ==="
         Push-Location "src\web-desktop"
-        cmd.exe /c "npm run build"
-        if ($LASTEXITCODE -ne 0) { throw "Angular build basarisiz." }
-        Pop-Location
+        try {
+            cmd.exe /c "npm test -- --watch=false"
+            if ($LASTEXITCODE -ne 0) { throw "Angular Vitest testleri basarisiz." }
+            cmd.exe /c "npm run build"
+            if ($LASTEXITCODE -ne 0) { throw "Angular build basarisiz." }
+        }
+        finally {
+            Pop-Location
+        }
     }
 
     Write-Host "=== QUALITY GATE: TUM KONTROLLER PASS ==="

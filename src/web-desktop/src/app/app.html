@@ -1,0 +1,32 @@
+<div class="app-shell">
+  <header class="topbar">
+    <div class="brand">
+      <span class="logo-dot"></span>
+      <div>
+        <h1>{{ title() }}</h1>
+        <small>Evrensel Webtoon / Manga Çeviri &amp; Dizgi Platformu</small>
+      </div>
+    </div>
+
+    <nav class="main-nav" aria-label="Ana menü">
+      <a routerLink="/studio" routerLinkActive="active">Çeviri Stüdyosu</a>
+      <a routerLink="/library" routerLinkActive="active">Kütüphane</a>
+      <a routerLink="/settings" routerLinkActive="active">AI &amp; Proxy Ayarları</a>
+      <a routerLink="/diagnostics" routerLinkActive="active">DB Log &amp; Trace</a>
+    </nav>
+
+    <button type="button" class="health-pill" [class.online]="apiOnline() === true" (click)="pingBackend()">
+      {{
+        apiOnline() === true
+          ? 'API Çevrimiçi'
+          : apiOnline() === false
+            ? 'API Çevrimdışı'
+            : 'API Kontrol...'
+      }}
+    </button>
+  </header>
+
+  <main class="content-area">
+    <router-outlet />
+  </main>
+</div>

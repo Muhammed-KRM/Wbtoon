@@ -100,3 +100,26 @@ def test_detector_and_ocr_distinguish_solid_vs_textured_and_order() -> None:
 
     # Telemetry should capture both detect and recognize steps.
     assert {s.method_name for s in trace.steps} >= {"detect", "recognize"}
+
+
+def test_detector_merges_multiline_text_inside_same_speech_bubble() -> None:
+    canvas = Image.new("RGB", (600, 320), (20, 20, 30))
+    draw = ImageDraw.Draw(canvas)
+    draw.ellipse((80, 30, 520, 280), fill=(255, 255, 255), outline=(0, 0, 0), width=5)
+
+    font = _load_test_font(size=28)
+    draw.text((135, 95), "IF YOU RETURN WITH,", fill=(10, 10, 10), font=font)
+    draw.text((140, 145), "SAY, AN ARM CUT OFF,", fill=(10, 10, 10), font=font)
+
+    panel = np.array(canvas)
+    vram = VramBudgetManager(low_vram_mode=False)
+    detector = TextDetector(vram_manager=vram, use_cuda=False, color_order="RGB")
+    ocr_router = OcrRouter(vram_manager=vram, use_cuda=False, color_order="RGB")
+
+    detected = detector.detect(panel, segment_index=0)
+    assert len(detected) == 1, f"Expected 1 merged bubble block, got {len(detected)}: {detected}"
+
+    recognized = ocr_router.recognize(panel, detected, lang_hint="en")
+    assert len(recognized) == 1
+    assert "RETURN" in recognized[0].text.upper()
+    assert "ARM" in recognized[0].text.upper()

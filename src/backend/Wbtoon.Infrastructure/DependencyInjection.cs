@@ -6,7 +6,10 @@ using Wbtoon.Application.Interfaces;
 using Wbtoon.Application.Validators;
 using Wbtoon.Infrastructure.AI;
 using Wbtoon.Infrastructure.Diagnostics;
+using Wbtoon.Infrastructure.Messaging;
 using Wbtoon.Infrastructure.Persistence;
+using Wbtoon.Infrastructure.Services;
+using Wbtoon.Infrastructure.Storage;
 
 namespace Wbtoon.Infrastructure;
 
@@ -38,8 +41,33 @@ public static class DependencyInjection
         services.AddScoped<IDiagnosticQueryService, DiagnosticQueryService>();
 
         services.AddValidatorsFromAssemblyContaining<AiProviderSettingsValidator>();
-        services.AddScoped<IAiProviderSettingsService, AiProviderSettingsService>();
+        services.AddScoped<IAiProviderSettingsService>(sp =>
+            new AiProviderSettingsService(
+                sp.GetRequiredService<AppDbContext>(),
+                sp.GetRequiredService<Microsoft.AspNetCore.DataProtection.IDataProtectionProvider>(),
+                sp.GetRequiredService<Microsoft.Extensions.Caching.Memory.IMemoryCache>(),
+                sp.GetRequiredService<IConfiguration>(),
+                sp.GetRequiredService<IHttpClientFactory>(),
+                sp.GetRequiredService<IDiagnosticTracer>()));
         services.AddScoped<ILlmTranslationClient, UnifiedLlmClient>();
+        services.AddSingleton<IStorageProvider>(sp =>
+            new SafeLocalStorageProvider(sp.GetRequiredService<IConfiguration>()));
+        services.AddScoped<IAiWorkerClient>(sp =>
+            new PythonAiWorkerClient(
+                sp.GetRequiredService<IHttpClientFactory>(),
+                sp.GetRequiredService<IConfiguration>(),
+                sp.GetRequiredService<IDiagnosticTracer>()));
+        services.AddSingleton<IPipelineProgressNotifier, SignalRPipelineProgressNotifier>();
+        services.AddScoped<IPageTranslationStore, EfPageTranslationStore>();
+        services.AddScoped<IPageTranslationService>(sp =>
+            new PageTranslationService(
+                sp.GetRequiredService<IPageTranslationStore>(),
+                sp.GetRequiredService<IAiWorkerClient>(),
+                sp.GetRequiredService<ILlmTranslationClient>(),
+                sp.GetRequiredService<IStorageProvider>(),
+                sp.GetRequiredService<IDiagnosticTracer>(),
+                sp.GetRequiredService<IPipelineProgressNotifier>(),
+                sp.GetRequiredService<IAiProviderSettingsService>()));
 
         if (registerBackgroundLogFlusher)
         {

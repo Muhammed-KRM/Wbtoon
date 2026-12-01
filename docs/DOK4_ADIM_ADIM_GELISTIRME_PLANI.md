@@ -256,7 +256,8 @@ src\backend\
 │   │   ├── IDiagnosticTracer.cs                         # Her fonksiyon adimini, degisken anlik goruntusunu ve hatayi log kanalina atan sozlesme
 │   │   ├── IAiProviderSettingsService.cs                # 6 asamali dinamik model ayari, test baglantisi ve maskeli DTO sozlesmesi
 │   │   ├── ILlmTranslationClient.cs                     # Gemini/OpenAI/DeepSeek/Qwen/Ollama/Proxy ortak LLM istemci arayuzu
-│   │   ├── IGlossaryGuardService.cs                     # Ceviri sonrasi kilitli terimleri denetleyen ve yeni terim adayi cikaran arayuz
+│   │   ├── IPageTranslationService.cs                   # Uctan uca sayfa cevirisi, bolum listesi ve SHA-256 cache orkestrasyon sozlesmesi
+│   │   ├── IGlossaryGuardService.cs                     # Ceviri sonrasi kilitli terimleri denetleyen ve yeni terim adayi cikaran arayuz (Faz 3)
 │   │   ├── IStorageProvider.cs                          # Stream tabanli yukleme/indirme (LocalFolder, GoogleDrive, MinioR2) ortak arayuzu
 │   │   ├── IAiWorkerClient.cs                           # Python AI Worker HTTP+NDJSON / Redis istemci arayuzu
 │   │   └── IPipelineStateTracker.cs                     # Heartbeat, zombi tespiti ve ilerleme yayin sozlesmesi
@@ -271,6 +272,7 @@ src\backend\
 │   ├── Persistence\
 │   │   ├── AppDbContext.cs                              # PostgreSQL + pgvector EF Core baglami (ValueGenerated.Never GUID kuraliyla)
 │   │   ├── LogDbContext.cs                              # Yuksek hacimli log tablolarini ana is tablolariyla kitlemeden yazan ayrilmis baglam
+│   │   ├── EfPageTranslationStore.cs                    # Sayfa cevirisi ve ImageHashCache kaliciligini yoneten EF deposu
 │   │   └── Migrations\                                  # Temiz EF Core veritabani goc dosyalari (startup PRAGMA yamasi yok)
 │   ├── Diagnostics\
 │   │   ├── BoundedDiagnosticTracer.cs                   # Hassas alanlari maskeleyen sifir-blokajli Channel<T> log ureticisi
@@ -279,26 +281,30 @@ src\backend\
 │   │   ├── AiProviderSettingsService.cs                 # Redis + sifreli JSON + IDataProtectionProvider API anahtari yonetimi
 │   │   ├── UnifiedLlmClient.cs                          # IHttpClientFactory + Http.Resilience + <think> temizleme + HTTP 400 uyum + length devam ettirme
 │   │   ├── ModelCatalogRegistry.cs                      # 1 Aralik 2026 guncel Gemini/Qwen/DeepSeek/GPT-6/Claude/TranslateGemma varsayilan katalogu
-│   │   └── PythonAiWorkerClient.cs                      # Python 3.12 AI Worker'a stream + NDJSON ilerleme cagrisi yapan HTTP istemcisi
+│   │   └── PythonAiWorkerClient.cs                      # Python 3.12 AI Worker (/v1/analyze, /v1/render) HTTP istemcisi ve trace koprusu
+│   ├── Services\
+│   │   └── PageTranslationService.cs                    # SHA-256 cache + Analyze -> LLM -> Render + DB kayit orkestratoru
 │   ├── Messaging\
-│   │   ├── MassTransitSetup.cs                          # RabbitMQ kuyruk yapilandirmasi, exponential retry ve concurrency limitleri
-│   │   └── PipelineStateTracker.cs                      # 15sn PeriodicTimer heartbeat + RabbitMQ kuyruk sorgulu zombi tespiti
+│   │   ├── PipelineHub.cs                               # SignalR /hubs/pipeline grup tabanli ilerleme yayin hub'i
+│   │   ├── MassTransitSetup.cs                          # RabbitMQ kuyruk yapilandirmasi, exponential retry ve concurrency limitleri (Faz 3)
+│   │   └── PipelineStateTracker.cs                      # 15sn PeriodicTimer heartbeat + RabbitMQ kuyruk sorgulu zombi tespiti (Faz 3)
 │   └── Storage\
 │       ├── MinioR2StorageProvider.cs                    # Stream bazli S3 / MinIO / Cloudflare R2 yukleme ve presigned URL saglayicisi
 │       ├── GoogleDriveStorageProvider.cs                # OAuth2 ile kullanicinin belirledigi Google Drive klasorune stream yukleme saglayicisi
 │       └── SafeLocalStorageProvider.cs                  # Path.GetFullPath().StartsWith(root) kilidiyle guvenli yerel klasor yazicisi
 ├── Wbtoon.Api\
-│   ├── Program.cs                                       # DI, JWT/API-Key auth, Swagger, CORS, Serilog ve SignalR giris noktasi
+│   ├── Program.cs                                       # DI, JsonStringEnumConverter, JWT/Swagger, CORS ve SignalR giris noktasi
 │   ├── Controllers\
-│   │   ├── AuthController.cs                            # Kayit, giris, JWT yenileme ve Google Drive OAuth2 callback
-│   │   ├── SettingsController.cs                        # GET/POST 6 asamali model ayarlari, canli /models listeleme ve baglanti testi
-│   │   ├── TranslateLiveController.cs                   # Canli ekran ceviri istegi (SHA-256 cache vurusu <300ms + anlik AI cagrisi)
-│   │   ├── SeriesController.cs                          # Seri CRUD, bolum listesi ve seri kelime havuzu (Glossary) yonetimi
-│   │   ├── DownloadsController.cs                       # Tek/toplu bolum indirme manifesti gonderimi, duraklat/devam et/yeniden dene
-│   │   ├── JobsController.cs                            # Ceviri isi baslatma, durum sorgulama ve zombi kurtarma uclari
+│   │   ├── AuthController.cs                            # Kayit, giris, JWT yenileme ve Google Drive OAuth2 callback (Faz 3+)
+│   │   ├── SettingsController.cs                        # GET/PUT 6 asamali model ayarlari, canli /models listeleme ve baglanti testi
+│   │   ├── TranslateController.cs                       # POST /api/v1/translate/pages, GET /chapters, GET /chapters/{id}, GET /storage/{*key}
+│   │   ├── SeriesController.cs                          # Seri CRUD, bolum listesi ve seri kelime havuzu (Glossary) yonetimi (Faz 3)
+│   │   ├── DownloadsController.cs                       # Tek/toplu bolum indirme manifesti gonderimi, duraklat/devam et/yeniden dene (Faz 3/5)
+│   │   ├── JobsController.cs                            # Ceviri isi baslatma, durum sorgulama ve zombi kurtarma uclari (Faz 3)
 │   │   └── DiagnosticsController.cs                     # Gelistirici/Admin icin DB hata, fonksiyon trace ve VRAM/API maliyet izleme paneli API'si
-│   └── Hubs\
-│       └── PipelineHub.cs                               # [Authorize] SignalR Hub; ilerleme olaylarini yalnizca ilgili kullanici/bolum grubuna yayinlar
+│   └── Middleware\
+│       └── GlobalExceptionMiddleware.cs                 # Tum API istisnalarini maskeleyip LogDbContext'e kaydeden ara yazilim
+│   # (Not: PipelineHub.cs -> Wbtoon.Infrastructure\Messaging\PipelineHub.cs altinda konumludur)
 ├── Wbtoon.Worker\
 │   ├── Program.cs                                       # MassTransit Consumer hostu
 │   ├── Services\
@@ -325,13 +331,13 @@ src\ai-worker\
 │   │   └── model_downloader.py                          # Ilk acilista ONNX agirliklarini (YOLO26, CTD, PaddleOCR-VL, LaMa) SHA-256 dogrulamali indirir
 │   ├── pipeline\
 │   │   ├── stitcher.py                                  # SmartStitch (genislik esitleme + birlestirme) & SmartSplit (satir varyansi ile oluk kesme)
-│   │   ├── detector.py                                  # YOLO26 + comic-text-detector ONNX balon poligonu, harf maskesi ve SFX ayrimi
-│   │   ├── ocr_router.py                                # Ayardan secilen motora gore PaddleOCR-VL v1.6 / GLM-OCR / Manga-OCR / VLM yonlendirmesi
-│   │   ├── inpainter.py                                 # 3 Kademe: Duz-Balon <2ms dolgu + LaMa ONNX + opsiyonel FLUX.1-Fill adaptoru
+│   │   ├── detector.py                                  # Balon poligonu, cok-satirli paragraf birlestirme (_merge_bubble_lines), harf maskesi ve varyans analizi
+│   │   ├── ocr_router.py                                # Secilen motora gore OCR yonlendirmesi + site filigran/URL koruma filtresi (is_watermark_or_url_text)
+│   │   ├── inpainter.py                                 # Duz-Balon <2ms dolgu + LaMa ONNX / cok-olcekli OpenCV onarimi
 │   │   ├── typesetter.py                                # Balon ic dikdortgen hesabi, ikili arama font boyutu, Turkce glyph fontlari, kontur ve katman JSON
-│   │   └── orchestrator.py                              # Canli (Live) ve Studyo (Studio) profillerine gore tum adimlari NDJSON ilerlemeyle kosar
+│   │   └── orchestrator.py                              # Canli/Studyo analizi (/v1/analyze) ve hibrit render (/v1/render) orkestratoru
 │   ├── fonts\                                           # Turkce karakter (g,u,s,i,I,o,c) tam destekli acik lisansli cizgi roman fontlari (.ttf/.otf)
-│   └── server.py                                        # FastAPI ic HTTP sunucusu (/health, /process-live, /process-chapter-ndjson)
+│   └── server.py                                        # FastAPI ic HTTP sunucusu (/health, /v1/analyze, /v1/render)
 └── tests\
     ├── test_stitcher.py                                 # Kesilmis balonlu yapay dikey seritlerin oluktan guvenli bolunme testi
     ├── test_vram_manager.py                             # LOW_VRAM_MODE sira degistirmede bellek sizintisi olmadiginin testi
@@ -363,20 +369,21 @@ src\web-desktop\
 ├── angular.json / package.json                          # Angular 22.3 + Tailwind CSS + SignalR + @tauri-apps/api
 ├── src\app\
 │   ├── core\
-│   │   ├── services\
-│   │   │   ├── api-client.service.ts                    # Backend URL (Bulut / Yerel) yonetimi ve JWT/API-Key interceptor
-│   │   │   ├── signalr.service.ts                       # /hubs/pipeline grup aboneligi ve canli ilerleme Signal'lari
-│   │   │   ├── settings.service.ts                      # 6 asamali model ayarlari, canli /models arama ve baglanti testi
-│   │   │   ├── storage-target.service.ts                # Tauri klasor secici + Google Drive baglama + Bulut secimi
-│   │   │   └── diagnostic-log.service.ts                # Frontend yakalanmamis hata ve surec loglarini /api/diagnostics'e gonderen servis
-│   ├── features\
-│   │   ├── browser-workspace\                           # Tauri WebView2 gomulu tarayici sekmesi (Google baslangic, canli ceviri, toplu yakalama paneli)
-│   │   ├── screen-translator\                           # Bagimsiz WGC yuzen ekran cevirici kontrolu (alan sec, butonla/otomatik cevir)
-│   │   ├── library\                                     # Seri/Bolum kutuphanesi, CBZ/ZIP yukleyici ve 3-yonlu indirme kuyrugu ekrani
-│   │   ├── reader\                                      # Kesintisiz dikey webtoon okuyucu + katmanli balon metin duzenleyici
-│   │   ├── glossary\                                    # Seri ozel kelime havuzu (kilitleme, duzenleme, JSON ic/dis aktarim)
-│   │   ├── settings\                                    # 6 asamali model, ozel BaseUrl proxy, on-ayar (Flash/Gemini4/Yerel) ve Drive ayarlari
-│   │   └── diagnostics\                                 # Gelistirici DB Trace/Exception/VRAM/Maliyet izleme ekrani
+│   │   ├── models\
+│   │   │   └── wbtoon.models.ts                         # Backend DTO ve TextLayer normalizasyon sozlesmeleri
+│   │   └── services\
+│   │       ├── api-client.service.ts                    # Backend URL (Bulut / Yerel), sayfa yukleme, bolum ve depolama istemcisi
+│   │       ├── signalr.service.ts                       # /hubs/pipeline grup aboneligi ve canli JobProgressUpdated Signal'lari
+│   │       ├── settings.service.ts                      # 6 asamali model ayarlari, canli /models arama ve baglanti testi
+│   │       └── diagnostic-log.service.ts                # Trace/Telemetry/Exception sorgulari ve istemci olay raporu
+│   └── features\
+│       ├── library\library.component.ts                 # Kayitli seri/bolum listesi ve arama
+│       ├── reader\
+│       │   ├── webtoon-viewer.component.ts              # 0px bosluklu dikey okuyucu + Orijinal/Turkce/Yan Yana + balon katman denetleyicisi
+│       │   └── translate-studio.component.ts            # Surukle-birak yukleyici + canli SignalR ilerleme + anlik render onizleme
+│       ├── settings\settings.component.ts               # 6 asamali model, ozel BaseUrl proxy ve on-ayar (Flash/Gemini4) ekrani
+│       └── diagnostics\diagnostics.component.ts         # Gelistirici DB Trace/Step/Exception/VRAM/Maliyet izleme ekrani
+│       # (Faz 3/5/6 eklentileri: browser-workspace/, screen-translator/, glossary/, src-tauri/)
 └── src-tauri\
     ├── Cargo.toml                                       # tauri 2.13, windows-capture, windows crate, reqwest, tokio
     └── src\
@@ -870,12 +877,12 @@ flowchart LR
   - `inpainter.py`: Düz-Balon renk varyansı algılayıp `< 2 ms` düz dolgu yapma + dokulu arka planda `LaMa ONNX` çalıştırma.
   - `typesetter.py`: Balon poligonu içi en büyük güvenli dikdörtgen, Türkçe karakter (`ğ, ü, ş, ı, İ, ö, ç`) destekli fontlar, ikili arama punto boyutlandırma, otomatik kontur ve katman JSON üretimi.
   - **Unit Testler:** `test_inpainter.py`, `test_typesetter.py` (taşma ve Türkçe karakter kontrolü).
-- **Alt Faz 2.2 — `PythonAiWorkerClient`, `ChapterTranslateConsumer` & `TranslateLiveController`** *(Model: `Gemini 4 Carbon / Argon`, Subagent Branch `feat/backend-pipeline`)*
-  - `server.py` (`/process-live`, `/process-chapter-ndjson`), `PythonAiWorkerClient.cs`, `ChapterTranslateConsumer.cs` (`ConsumerFailureGuard` ile), `TranslateLiveController.cs`, `PipelineHub.cs` (`[Authorize]` SignalR), `ImageHashCache` (`SHA-256` önbellek).
-  - **Entegrasyon Testi:** Tek uzun sayfa + çoklu parça gönderilip Türkçe görsel + katman JSON + DB `ExecutionTraces` & `FunctionStepLogs` kaydı doğrulanır.
+- **Alt Faz 2.2 — `PythonAiWorkerClient`, `PageTranslationService` & `TranslateController`** *(Model: `Gemini 4 Carbon / Argon`, Subagent Branch `feat/backend-pipeline`)*
+  - `server.py` (`/health`, `/v1/analyze`, `/v1/render`), `PythonAiWorkerClient.cs`, `SafeLocalStorageProvider.cs`, `PageTranslationService.cs`, `EfPageTranslationStore.cs`, `TranslateController.cs` (`POST /api/v1/translate/pages`, `GET /chapters`, `GET /chapters/{id}`, `GET /storage/{*key}`), `PipelineHub.cs` (SignalR `/hubs/pipeline`), `ImageHashCache` (`SHA-256` önbellek).
+  - **Entegrasyon & Birim Testleri:** `SafeLocalStorageProviderTests`, `PageTranslationServiceTests`, `ServiceProviderResolutionTests` + gerçek *The Return of the Crazy Demon - Chapter 222* görseli üzerinde uçtan uca canlı çeviri, Türkçe görsel + katman JSON + DB `ExecutionTraces` & `FunctionStepLogs` doğrulaması.
 - **Alt Faz 2.3 — Temel Web Okuyucu, Yükleyici ve Model Ayar Arayüzü (`Angular 22.3`)** *(Model: `Gemini 4 Neon`, Subagent Branch `feat/web-mvp`)*
-  - `settings` (6 aşamalı model seçici + Antigravity proxy bağlantı testi), `library` (görsel/ZIP yükleme), `reader` (kesintisiz dikey Türkçe sayfa görüntüleme + orijinal/çevrilmiş karşılaştırma) ve `diagnostics` (DB log & hata görüntüleme).
-- **Faz 2 Birleştirme & Çıkış Kapısı:** *(Model: `Gemini 4 Carbon / Argon` — Ayrı Merge Adımı)* Tüm dallar birleştirilir → Canlı demo: Korece/Japonca/İngilizce webtoon sayfası yüklenir, Türkçe çevrilip ekranda gösterilir → `quality-gate.ps1` PASS → Devir `#003` + `git commit` + `git push`.
+  - `translate-studio.component.ts` (sürükle-bırak + canlı SignalR ilerleme), `webtoon-viewer.component.ts` (0px kesintisiz dikey okuyucu + Orijinal/Türkçe/Yan Yana + balon katman denetleyicisi), `library.component.ts`, `settings.component.ts` (6 aşamalı model seçici + Antigravity proxy bağlantı testi) ve `diagnostics.component.ts` (DB log & hata görüntüleme).
+- **Faz 2 Birleştirme & Çıkış Kapısı:** *(Model: `Gemini 4 Carbon / Argon` — Ayrı Merge Adımı)* Tüm dallar birleştirilir → Canlı demo: webtoon sayfası yüklenir, site filigranı korunarak Türkçe çevrilir ve ekranda gösterilir → `quality-gate.ps1` PASS → Devir `#003` + `git commit` + `git push`.
 
 ---
 

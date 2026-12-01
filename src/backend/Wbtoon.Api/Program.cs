@@ -1,11 +1,17 @@
 using Wbtoon.Api.Middleware;
 using Wbtoon.Infrastructure;
+using Wbtoon.Infrastructure.Messaging;
 
 LoadDotEnvIfPresent();
 
 var builder = WebApplication.CreateBuilder(args);
 
-builder.Services.AddControllers();
+builder.Services.AddControllers()
+    .AddJsonOptions(options =>
+    {
+        options.JsonSerializerOptions.Converters.Add(
+            new System.Text.Json.Serialization.JsonStringEnumConverter());
+    });
 builder.Services.AddEndpointsApiExplorer();
 builder.Services.AddSwaggerGen();
 builder.Services.AddSignalR();
@@ -27,6 +33,7 @@ app.UseSwaggerUI();
 app.UseCors();
 app.UseMiddleware<GlobalExceptionMiddleware>();
 app.MapControllers();
+app.MapHub<PipelineHub>("/hubs/pipeline");
 app.MapGet("/health", () => Results.Ok(new { status = "ok", service = "Wbtoon.Api" }));
 
 app.Run();

@@ -36,6 +36,7 @@ class TextBlock(BaseModel):
     bg_variance: float = Field(default=0.0, ge=0.0)
     font_size_hint: float | None = Field(default=None, ge=1.0)
     segment_index: int = Field(default=0, ge=0)
+    line_count: int = Field(default=1, ge=1)
 
 
 class SliceMapEntry(BaseModel):
@@ -89,14 +90,79 @@ class StageMetrics(BaseModel):
     execution_provider: str = "CPUExecutionProvider"
 
 
+class AnalyzeRequest(BaseModel):
+    """Input payload for full webtoon strip analysis (/v1/analyze)."""
+
+    trace_id: str
+    pages_base64: list[str]
+    source_lang: str = "ko"
+    detect_model: str = "yolo26+ctd"
+    ocr_model: str = "paddleocr-vl-1.6"
+
+
 class AnalyzeResponse(BaseModel):
     """Full pipeline analysis response for a chapter/batch of webtoon strips."""
 
-    job_id: str
-    normalized_width: int = Field(gt=0)
-    total_height: int = Field(gt=0)
+    trace_id: str
+    normalized_width: int = Field(default=1, gt=0)
+    total_height: int = Field(default=1, gt=0)
     segments: list[StitchedSegment] = Field(default_factory=list)
     slice_map: list[SliceMapEntry] = Field(default_factory=list)
-    text_blocks: list[TextBlock] = Field(default_factory=list)
-    stage_metrics: list[StageMetrics] = Field(default_factory=list)
-    telemetry: list[FunctionStepTelemetry] = Field(default_factory=list)
+    blocks: list[TextBlock] = Field(default_factory=list)
+    steps: list[FunctionStepTelemetry] = Field(default_factory=list)
+    metrics: list[StageMetrics] = Field(default_factory=list)
+
+
+class TranslatedBlockInput(BaseModel):
+    """Translated text block payload passed into /v1/render."""
+
+    block_id: str
+    segment_index: int = Field(default=0, ge=0)
+    bbox: list[int]
+    polygon: list[Point2D] = Field(default_factory=list)
+    bg_rgb: list[int] = Field(default_factory=lambda: [255, 255, 255])
+    is_solid_bubble: bool = False
+    source_text: str = ""
+    translated_text: str = ""
+    bubble_mask_bbox: list[int] | None = None
+    font_size_hint: float | None = Field(default=None, ge=1.0)
+
+
+class TextLayerDto(BaseModel):
+    """Editable/auditable typeset text overlay metadata mapped to page coordinates."""
+
+    block_id: str
+    bbox: list[int]
+    source_text: str = ""
+    translated_text: str
+    font_size: int = Field(ge=1)
+    text_color_hex: str
+
+
+class RenderedPageDto(BaseModel):
+    """Rendered output page image and associated typeset text layers."""
+
+    page_index: int = Field(ge=0)
+    width: int = Field(gt=0)
+    height: int = Field(gt=0)
+    image_base64: str
+    text_layers: list[TextLayerDto] = Field(default_factory=list)
+
+
+class RenderRequest(BaseModel):
+    """Input payload for inpainting, typesetting, and page reconstruction (/v1/render)."""
+
+    trace_id: str
+    pages_base64: list[str]
+    slice_map: list[SliceMapEntry] = Field(default_factory=list)
+    translated_blocks: list[TranslatedBlockInput] = Field(default_factory=list)
+    inpaint_model: str = "lama-manga"
+
+
+class RenderResponse(BaseModel):
+    """Full pipeline render response containing reconstructed PNG pages and telemetry."""
+
+    trace_id: str
+    pages: list[RenderedPageDto] = Field(default_factory=list)
+    steps: list[FunctionStepTelemetry] = Field(default_factory=list)
+    metrics: list[StageMetrics] = Field(default_factory=list)
