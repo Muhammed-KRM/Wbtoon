@@ -8,8 +8,8 @@ $root = Resolve-Path (Join-Path $PSScriptRoot "..\..")
 Push-Location $root
 
 try {
-    Write-Host "=== [1/5] .NET 10 Build & Test ==="
     if (Test-Path "src\backend\Wbtoon.slnx") {
+        Write-Host "=== [1/6] .NET 10 Build & Test ==="
         dotnet build "src\backend\Wbtoon.slnx" -c Release --nologo
         if ($LASTEXITCODE -ne 0) { throw ".NET build basarisiz." }
         if ($SkipIntegration) {
@@ -20,7 +20,7 @@ try {
         if ($LASTEXITCODE -ne 0) { throw ".NET testleri basarisiz." }
     }
 
-    Write-Host "=== [2/5] Python 3.12 AI Worker Lint & Pytest ==="
+    Write-Host "=== [2/6] Python 3.12 AI Worker Lint & Pytest ==="
     $py = "src\ai-worker\.venv\Scripts\python.exe"
     if (Test-Path $py) {
         & $py -m ruff check --config "src\ai-worker\pyproject.toml" "src\ai-worker\wbtoon_ai" "src\ai-worker\tests"
@@ -31,7 +31,7 @@ try {
         }
     }
 
-    Write-Host "=== [3/5] TypeScript universal-capture Vitest ==="
+    Write-Host "=== [3/6] TypeScript universal-capture Vitest ==="
     if (Test-Path "src\packages\universal-capture\package.json") {
         Push-Location "src\packages\universal-capture"
         cmd.exe /c "npm test"
@@ -40,7 +40,7 @@ try {
     }
 
     if (-not $SkipUi -and (Test-Path "src\web-desktop\package.json")) {
-        Write-Host "=== [4/5] Angular 22.3 Web UI Test & Build ==="
+        Write-Host "=== [4/6] Angular 22.3 Web UI Test & Build ==="
         Push-Location "src\web-desktop"
         try {
             cmd.exe /c "npm test -- --watch=false"
@@ -59,7 +59,7 @@ try {
         if ($cmd) { $flutterExe = $cmd.Source }
     }
     if ($flutterExe -and (Test-Path "src\mobile\pubspec.yaml")) {
-        Write-Host "=== [5/5] Flutter 3.50 Mobile Analyze & Test ==="
+        Write-Host "=== [5/6] Flutter 3.50 Mobile Analyze & Test ==="
         Push-Location "src\mobile"
         try {
             & $flutterExe analyze
@@ -70,6 +70,25 @@ try {
         finally {
             Pop-Location
         }
+    }
+
+    $cargoExe = Join-Path $env:USERPROFILE ".cargo\bin\cargo.exe"
+    if (-not (Test-Path $cargoExe)) {
+        $cmdCargo = Get-Command cargo -ErrorAction SilentlyContinue
+        if ($cmdCargo) { $cargoExe = $cmdCargo.Source }
+    }
+    if ($cargoExe -and (Test-Path "src\web-desktop\src-tauri\Cargo.toml")) {
+        Write-Host "=== [6/6] Rust Tauri Core Cargo Test ==="
+        $vcvars = "C:\Program Files\Microsoft Visual Studio\18\Community\VC\Auxiliary\Build\vcvars64.bat"
+        $sdkLib = "C:\Program Files\Microsoft Visual Studio\18\Insiders\SDK\ScopeCppSDK\vc15\SDK\lib"
+        $vcLib  = "C:\Program Files\Microsoft Visual Studio\18\Community\VC\Tools\MSVC\14.51.36231\lib\x64"
+        if ((Test-Path $vcvars) -and (Test-Path $sdkLib)) {
+            cmd.exe /c "call `"$vcvars`" >nul && set `"LIB=%LIB%;$vcLib;$sdkLib`" && cd /d src\web-desktop\src-tauri && `"$cargoExe`" test"
+        } else {
+            Push-Location "src\web-desktop\src-tauri"
+            try { & $cargoExe test } finally { Pop-Location }
+        }
+        if ($LASTEXITCODE -ne 0) { throw "Rust cargo test basarisiz." }
     }
 
     Write-Host "=== QUALITY GATE: TUM KONTROLLER PASS ==="

@@ -394,6 +394,7 @@ src\web-desktop\
 │   │       └── diagnostic-log.service.ts                # Trace/Telemetry/Exception sorgulari ve istemci olay raporu
 │   └── features\
 │       ├── library\library.component.ts                 # Kayitli seri/bolum listesi ve arama
+│       ├── browser-workspace\browser-workspace.component.ts # [Faz 5.3] Masaustu gomulu tarayici, CSS picker & sirali indirme kuyrugu
 │       ├── glossary\glossary.component.ts               # Seri kelime havuzu CRUD, kilitli guard terimleri, JSON ic/dis aktarim & 3-yonlu depolama
 │       ├── queue\queue.component.ts                     # Heartbeat isleri, zombi kurtarma ve duraklat/devam/tekrar indirme kuyrugu
 │       ├── reader\
@@ -417,7 +418,7 @@ src\web-desktop\
 src\mobile\
 ├── pubspec.yaml                                         # Flutter 3.50.1, riverpod, sqlite3 (WAL), dio, google_mlkit_text_recognition, archive, image
 ├── lib\
-│   ├── main.dart                                        # Global hata yakalayici (runZonedGuarded -> LocalDiagnosticLogs) ve 4 sekmeli kabuk
+│   ├── main.dart                                        # Global hata yakalayici (runZonedGuarded -> LocalDiagnosticLogs) ve 5 sekmeli kabuk
 │   ├── core\
 │   │   ├── models\
 │   │   │   └── mobile_models.dart                       # TranslationMode (direct/server), 6-asamali ayar, katman & teşhis modelleri
@@ -439,7 +440,7 @@ src\mobile\
 │   │   └── llm\
 │   │       └── direct_llm_client.dart                   # Direct Mode'da Gemini/Proxy/OpenAI/DeepSeek + `<think>` temizligi + sozluk guard
 │   ├── features\
-│   │   ├── browser\                                     # [Faz 5.2] Uygulama ici tarayici (Google acilis, canli yakalama, element picker, kuyruk)
+│   │   ├── browser\mobile_browser_screen.dart           # [Faz 5.2] Uygulama ici tarayici (Google acilis, canli yakalama, element picker, kuyruk)
 │   │   ├── bubble_control\                              # [Faz 6.1] Android Yuzen Balon izin sihirbazi ve overlay ayarlari
 │   │   ├── reader\webtoon_reader_screen.dart            # InteractiveViewer + ListView.builder(scrollCacheExtent) sifir-OOM dikey okuyucu + katmanlar
 │   │   ├── library\mobile_library_screen.dart           # Cevrilen seri listesi & 3-yonlu mobil depolama secici

@@ -1,4 +1,5 @@
 import { Routes } from '@angular/router';
+import { BrowserWorkspaceComponent } from './features/browser-workspace/browser-workspace.component';
 import { DiagnosticsComponent } from './features/diagnostics/diagnostics.component';
 import { GlossaryComponent } from './features/glossary/glossary.component';
 import { LibraryComponent } from './features/library/library.component';
@@ -9,6 +10,7 @@ import { SettingsComponent } from './features/settings/settings.component';
 export const routes: Routes = [
   { path: '', pathMatch: 'full', redirectTo: 'studio' },
   { path: 'studio', component: TranslateStudioComponent, title: 'Wbtoon • Çeviri Stüdyosu' },
+  { path: 'browser', component: BrowserWorkspaceComponent, title: 'Wbtoon • Tarayıcı & Yakalama' },
   { path: 'library', component: LibraryComponent, title: 'Wbtoon • Kütüphane' },
   { path: 'reader/:chapterId', component: LibraryComponent, title: 'Wbtoon • Okuyucu' },
   { path: 'glossary', component: GlossaryComponent, title: 'Wbtoon • Sözlük & Depolama' },

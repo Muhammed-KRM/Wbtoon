@@ -1,0 +1,22 @@
+{
+  "$schema": "https://schema.tauri.app/config/2",
+  "productName": "Wbtoon Studio",
+  "version": "0.1.0",
+  "identifier": "com.wbtoon.desktop",
+  "build": {
+    "beforeDevCommand": "npm run start",
+    "devUrl": "http://127.0.0.1:4400",
+    "beforeBuildCommand": "npm run build",
+    "frontendDist": "../dist/web-desktop/browser"
+  },
+  "app": {
+    "windows": [
+      {
+        "title": "Wbtoon AI Studio",
+        "width": 1360,
+        "height": 880,
+        "resizable": true
+      }
+    ]
+  }
+}

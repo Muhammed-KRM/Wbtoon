@@ -10,6 +10,7 @@ import 'package:path_provider/path_provider.dart';
 
 import 'core/state/mobile_providers.dart';
 import 'core/storage/local_db.dart';
+import 'features/browser/mobile_browser_screen.dart';
 import 'features/glossary/mobile_glossary_screen.dart';
 import 'features/library/mobile_library_screen.dart';
 import 'features/reader/webtoon_reader_screen.dart';
@@ -89,6 +90,7 @@ class _WbtoonHomeShellState extends State<WbtoonHomeShell> {
 
   static const _screens = <Widget>[
     WebtoonReaderScreen(),
+    MobileBrowserScreen(),
     MobileLibraryScreen(),
     MobileGlossaryScreen(),
     MobileSettingsScreen(),
@@ -107,6 +109,7 @@ class _WbtoonHomeShellState extends State<WbtoonHomeShell> {
         onDestinationSelected: (i) => setState(() => _index = i),
         destinations: const [
           NavigationDestination(icon: Icon(Icons.chrome_reader_mode), label: 'Okuyucu'),
+          NavigationDestination(icon: Icon(Icons.travel_explore), label: 'Tarayıcı'),
           NavigationDestination(icon: Icon(Icons.collections_bookmark), label: 'Kitaplık'),
           NavigationDestination(icon: Icon(Icons.menu_book), label: 'Sözlük'),
           NavigationDestination(icon: Icon(Icons.tune), label: 'Ayarlar'),

@@ -9,14 +9,18 @@
 ## 1. Aktif Devir Kimliği
 | Alan | Değer |
 | :--- | :--- |
-| **Devir Numarası** | **`#005`** (Faz 4 Tamamlandı — Flutter 3.50.1 Mobil MVP: Sunucusuz Telefon Modu `Direct Mode` + `Server Mode` + SQLite WAL + Android SAF/Drive + `120 fps` Okuyucu) |
-| **Son Güncelleme (ISO-8601)** | `2026-12-01T16:08:00+03:00` |
+| **Devir Numarası** | **`#006`** (Faz 5 Tamamlandı — Evrensel `universal-capture` TypeScript Çekirdeği, Mobil Uygulama İçi Tarayıcı & Masaüstü Angular/Tauri Tarayıcı ve Sıralı İndirici) |
+| **Son Güncelleme (ISO-8601)** | `2026-12-01T16:22:00+03:00` |
 | **Ortam / Donanım** | `Windows`, `NVIDIA GeForce GTX 1650 (4096 MiB)`, `15.9 GB RAM`, `.NET 10.0.403`, `Python 3.12.16 (.venv)`, `ONNX Runtime 1.24.4 CUDA`, `Angular 22.3 / Node v26.13.0`, `Flutter 3.50.1 / Dart 3.14.0`, `Rust/Cargo 1.100.1`, `adb 37.0.3`, `Docker 29.8.1` |
-| **Aktif Test / Kalite Kapısı** | `.NET UnitTests: 28/28 PASS` \| `.NET IntegrationTests: 5/5 PASS` \| `Python ruff: 0 Error` \| `Python pytest: 30/30 PASS` \| `Angular 22.3 Vitest: 7/7 PASS` \| `Flutter analyze: 0 Issue` \| `Flutter test: 6/6 PASS` \| **Toplam: 76/76 Test PASS** |
+| **Aktif Test / Kalite Kapısı** | `.NET UnitTests: 28/28 PASS` \| `.NET IntegrationTests: 5/5 PASS` \| `Python ruff: 0 Error` \| `Python pytest: 30/30 PASS` \| `TS universal-capture Vitest: 4/4 PASS` \| `Angular Vitest: 8/8 PASS` \| `Flutter test: 6/6 PASS` \| `Rust cargo test: 4/4 PASS` \| **Toplam: 85/85 Test PASS** |
 | **Aktif Branch / Uzak Repo** | `main` (`https://github.com/Muhammed-KRM/Wbtoon.git`) |
 
-## 2. Tamamlanan İşler Geçmişi (`Devir #005 .. #001`)
-- ✅ **Devir #005 (Faz 4 — Flutter 3.50.1 Mobil MVP: Sunucusuz Telefon Modu `Direct Mode` & `Server Mode`):**
+## 2. Tamamlanan İşler Geçmişi (`Devir #006 .. #001`)
+- ✅ **Devir #006 (Faz 5 — Evrensel Gömülü Tarayıcı, DOM Y-Ekseni Sıralama & Tek/Çoklu Bölüm Kuyruğu):**
+  - **Faz 5.1 (`src/packages/universal-capture/`):** 8 modüllü paylaşılan TypeScript çekirdeği (`safety-guard.ts`, `image-filter.ts`, `dom-ranker.ts`, `network-hook.ts`, `scroll-stitcher.ts`, `chapter-link-detector.ts`, `element-picker.ts`, `index.ts`), `esbuild` ile `12.8kb` tek IIFE paketi (`dist/universal-capture.iife.js`) ve `4/4 Vitest` testi (`tests/dom-ranker.spec.ts`, `tests/chapter-detector.spec.ts` — ters sıradaki CDN lazy-load görsellerin doğru Y sırasına dizilmesi + CAPTCHA/Turnstile algılandığında anında durma).
+  - **Faz 5.2 (`src/mobile/` Uygulama İçi Tarayıcı):** Android `WebViewImageInterceptor.kt` (`shouldInterceptRequest` + `WbtoonAndroid` JS köprüsü + `universal-capture.iife.js`), iOS `WKWebViewBridge.swift` (`WKUserScript`), Flutter `MobileBrowserScreen` (`Google` varsayılan açılış, tek/çoklu bölüm kuyruğu, öğe seçici, CAPTCHA/Paywall durdurma uyarısı) ve `MainActivity.kt` + 5 sekmeli navigasyon (`widget_test` PASS).
+  - **Faz 5.3 (`src/web-desktop/` + `src-tauri/` Masaüstü Tarayıcı & Güvenli Yerel FS):** Angular `BrowserWorkspaceComponent` (`/browser` rotası, Google açılış, `GlossaryQueueService` toplu indirme kuyruğu bağlantısı) + Rust `wbtoon_desktop` (`Cargo.toml`, `tauri.conf.json`, `webview_interceptor.rs` payload sıraya alma & safety-guard durdurma, `local_fs.rs` path-traversal engelli SHA-256 dosya yazıcı — `cargo test: 4/4 PASS`).
+- ✅ **Devir #005 (Faz 4 — Flutter 3.50.1 Mobil MVP: Sunucusuz Telefon Modu `Direct Mode` & `Server Mode`):** (`9d4f853`).
   - **Araç Kurulumları:** `Flutter 3.50.1 Stable (Dart 3.14.0)`, `Google.PlatformTools (adb 37.0.3)`, `Rustlang.Rustup (cargo 1.100.1)` kuruldu; Faz 3.4 konuşma balonu ince kalınlık (`wght=580`) ayarı canlı görselle doğrulandı (`e010a1e`).
   - **Faz 4.1 (`src/mobile/` Çekirdek & Depolama):** `SecretMasker` (`sk-`/`AIza`/`Bearer` maskeleme), `LocalDb` (`sqlite3` WAL modu, seri, bölüm, sözlük, SHA-256 önbellek ve `local_diagnostic_logs` JSON dışa aktarma), `CbzArchiveLoader`, `FolderStorage` (Uygulama Klasörü / `SafFolderWriter.kt` / `GoogleDriveClient`), debug-özel `network_security_config.xml`.
   - **Faz 4.2 (`Direct Mode` & `Server Mode` Arka Uçları):** `ITranslationBackend`, `DirectLlmClient` (OpenAI/Proxy/Gemini, `<think>` temizliği, kilitli sözlük + ünsüz yumuşaması guard'ı, tek çağrı `styleHint` & `glossaryCandidates`), `MobileOcrAndStyle` (`ML Kit v2` + filigran koruma + piksel stil analizörü), `MobileInpainterAndTypesetter` (`OnnxMobileInpainter.kt`/`.swift` + Flutter Canvas Türkçe bundled font dizgi), `DirectModeBackend`, `ServerModeBackend`.
@@ -42,6 +46,7 @@
 - Başlatma: `.\baslat.bat` | Güvenli durdurma: `.\durdur.bat` | Tüm test/kalite kapısı: `powershell -ExecutionPolicy Bypass -File infra\scripts\quality-gate.ps1`.
 
 ## 5. Sıradaki İlk İş
-- **Faz 5 — Evrensel Gömülü Tarayıcı ve Tek / Çoklu Bölüm / Çoklu Seri Sıralı İndirici (`universal-capture` + Mobil WebView + Tauri 2.13)**
-  1. **Faz 5.1:** `src/packages/universal-capture/` ortak TypeScript çekirdeği (`dom-ranker.ts`, `image-filter.ts`, `network-hook.ts`, `scroll-stitcher.ts`, `chapter-link-detector.ts`, `element-picker.ts`, `safety-guard.ts` + `Vitest` testleri).
-  2. **Faz 5.2 & 5.3:** Mobil Uygulama İçi Tarayıcı (`WebViewImageInterceptor.kt` + `WKWebViewBridge.swift` + `mobile_browser_screen.dart`) ve Masaüstü `Angular 22.3` + `Tauri 2.13` Gömülü Tarayıcı & Yerel FS İndirici.
+- **Faz 6 — Bağımsız Yüzen Ekran Çevirici (`Bubble Translate` & `WGC` Overlay):**
+  1. **Faz 6.1:** Android Yüzen Balon (`BubbleOverlayService.kt` + `MediaProjectionCapture.kt`, Android 14+ uyumlu).
+  2. **Faz 6.2:** Windows Bağımsız Ekran Çevirici (`wgc_capture.rs` + tıklama-geçiren `transparent_overlay.rs`).
+  3. **Faz 6.3:** iOS Karşılıkları (`SafariWebExtension` + `ShareExtension`) ve `ServerModeBackend` geçiş testi.

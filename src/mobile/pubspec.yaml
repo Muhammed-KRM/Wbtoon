@@ -31,6 +31,8 @@ dev_dependencies:
 
 flutter:
   uses-material-design: true
+  assets:
+    - assets/js/universal-capture.iife.js
   fonts:
     - family: WbtoonDialogue
       fonts:

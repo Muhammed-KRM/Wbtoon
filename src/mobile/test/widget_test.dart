@@ -19,6 +19,11 @@ void main() {
     expect(find.text('Wbtoon Studio'), findsOneWidget);
     expect(find.textContaining('Direct'), findsWidgets);
 
+    // Navigate to Tarayıcı tab
+    await tester.tap(find.text('Tarayıcı'));
+    await tester.pumpAndSettle();
+    expect(find.text('Seri Bölümlerini Kuyruğa Ekle'), findsOneWidget);
+
     // Navigate to Sözlük tab
     await tester.tap(find.text('Sözlük'));
     await tester.pumpAndSettle();
