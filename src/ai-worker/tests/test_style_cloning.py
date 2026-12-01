@@ -269,7 +269,7 @@ def test_regular_speech_bubble_stays_regular_not_bold() -> None:
     matcher = FontMatcher()
     reg_path = matcher.resolve(TextStyleAttributes(style_archetype="dialogue_sans", font_weight="regular")).font_path
     font = ImageFont.truetype(str(reg_path), 24) if reg_path else ImageFont.load_default(size=24)
-    apply_font_variation(font, 420, "dialogue_sans")
+    apply_font_variation(font, 520, "dialogue_sans")
     draw.multiline_text((130, 56), "NORMAL KONUŞMA\nSATIRI BURADA!", fill=(17, 17, 17), font=font, align="center")
 
     arr = np.array(img, dtype=np.uint8)
@@ -287,7 +287,7 @@ def test_regular_speech_bubble_stays_regular_not_bold() -> None:
     assert style.font_weight in ("light", "regular")
     choice = matcher.resolve(style, style_hint="shout")
     assert choice.archetype == "dialogue_sans"
-    assert choice.variation_weight is not None and choice.variation_weight <= 450
+    assert choice.variation_weight is not None and 500 <= choice.variation_weight <= 620
 
 
 def test_outlined_bubbleless_sfx_keeps_large_font_size_and_heavy_stroke() -> None:

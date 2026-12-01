@@ -51,7 +51,7 @@ _SYSTEM_FONT_ROOTS = (
 
 _WEIGHT_TO_AXIS: dict[str, int] = {
     "light": 330,
-    "regular": 420,
+    "regular": 580,
     "bold": 750,
     "black": 900,
 }
@@ -179,7 +179,7 @@ class FontMatcher:
                     if chosen_path is not None:
                         break
 
-        variation_weight = _WEIGHT_TO_AXIS.get(style.font_weight, 420)
+        variation_weight = _WEIGHT_TO_AXIS.get(style.font_weight, 580)
 
         name_lower = chosen_path.name.lower() if chosen_path else ""
         has_native_bold = any(tag in name_lower for tag in ("bold", "black", "semibold", "segoeuib", "anton"))
