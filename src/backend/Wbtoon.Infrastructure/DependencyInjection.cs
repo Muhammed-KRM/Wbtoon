@@ -1,7 +1,10 @@
+using FluentValidation;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
 using Wbtoon.Application.Interfaces;
+using Wbtoon.Application.Validators;
+using Wbtoon.Infrastructure.AI;
 using Wbtoon.Infrastructure.Diagnostics;
 using Wbtoon.Infrastructure.Persistence;
 
@@ -33,6 +36,10 @@ public static class DependencyInjection
         services.AddSingleton<BoundedDiagnosticTracer>();
         services.AddSingleton<IDiagnosticTracer>(sp => sp.GetRequiredService<BoundedDiagnosticTracer>());
         services.AddScoped<IDiagnosticQueryService, DiagnosticQueryService>();
+
+        services.AddValidatorsFromAssemblyContaining<AiProviderSettingsValidator>();
+        services.AddScoped<IAiProviderSettingsService, AiProviderSettingsService>();
+        services.AddScoped<ILlmTranslationClient, UnifiedLlmClient>();
 
         if (registerBackgroundLogFlusher)
         {
