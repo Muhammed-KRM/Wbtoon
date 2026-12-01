@@ -1,0 +1,11 @@
+<Solution>
+  <Folder Name="/tests/">
+    <Project Path="tests/Wbtoon.IntegrationTests/Wbtoon.IntegrationTests.csproj" />
+    <Project Path="tests/Wbtoon.UnitTests/Wbtoon.UnitTests.csproj" />
+  </Folder>
+  <Project Path="Wbtoon.Api/Wbtoon.Api.csproj" />
+  <Project Path="Wbtoon.Application/Wbtoon.Application.csproj" />
+  <Project Path="Wbtoon.Domain/Wbtoon.Domain.csproj" />
+  <Project Path="Wbtoon.Infrastructure/Wbtoon.Infrastructure.csproj" />
+  <Project Path="Wbtoon.Worker/Wbtoon.Worker.csproj" />
+</Solution>
