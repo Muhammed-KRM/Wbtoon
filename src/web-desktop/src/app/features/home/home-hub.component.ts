@@ -87,8 +87,8 @@ import { WebtoonViewerComponent } from '../reader/webtoon-viewer.component';
         <!-- TAB 1: DIRECT FILE TRANSLATION RIGHT ON HOME -->
         @if (activeFlow() === 'file') {
           <section class="wb-pane">
-            <div class="row-gap spaced">
-              <strong>ADIM 1 — Çizgi Roman Dili:</strong>
+            <div class="row-gap spaced lang-bar">
+              <strong class="lang-title">ADIM 1 — Çizgi Roman Dili:</strong>
               @for (opt of langOptions; track opt.code) {
                 <button
                   type="button"
@@ -101,8 +101,7 @@ import { WebtoonViewerComponent } from '../reader/webtoon-viewer.component';
               }
               <button
                 type="button"
-                class="wb-btn-secondary"
-                style="margin-left: auto"
+                class="wb-btn-secondary opt-btn"
                 (click)="showFileOptions.set(!showFileOptions())"
               >
                 <i class="ri-settings-3-line"></i> Ek Seçenekler
@@ -310,7 +309,10 @@ import { WebtoonViewerComponent } from '../reader/webtoon-viewer.component';
       .strip-link { display: flex; align-items: center; gap: 0.55rem; padding: 0.75rem 1rem; text-decoration: none; color: var(--wb-ink); border-right: 2px solid var(--wb-border); font-weight: 700; font-size: 0.84rem; }
       .strip-link:last-child { border-right: none; }
       .strip-link:hover { background: var(--wb-hover-surface); }
+      .opt-btn { margin-left: auto; }
       @media (max-width: 860px) {
+        .lang-title { width: 100%; }
+        .opt-btn { margin-left: 0; }
         .site-row { grid-template-columns: 1fr; }
         .tools-strip { grid-template-columns: repeat(2, 1fr); }
       }

@@ -20,6 +20,8 @@
   --wb-border: #141413;
   --wb-shadow-hard: #141413;
   --wb-border-subtle: #b8b2a6;
+  --wb-active-bg: #181816;
+  --wb-active-fg: #f3efe6;
 
   /* 10% High-Contrast Accent & Live Status */
   --wb-accent-10: #d9381e;
@@ -50,11 +52,13 @@
   --wb-chrome-30: #0c0c0b;
   --wb-chrome-text: #f3efe6;
   --wb-chrome-muted: #a8a296;
-  --wb-chrome-divider: #2e2c27;
+  --wb-chrome-divider: #e6e0d4;
   --wb-subbar-30: #252420;
-  --wb-border: #6b655b;
+  --wb-border: #e6e0d4;
   --wb-shadow-hard: #f3efe6;
   --wb-border-subtle: #3d3933;
+  --wb-active-bg: #f3efe6;
+  --wb-active-fg: #141413;
 
   /* 10% High-Contrast Accent & Live Status */
   --wb-accent-10: #e04328;
@@ -190,8 +194,8 @@ textarea {
 }
 
 .wb-btn-tab.active {
-  background: var(--wb-chrome-30);
-  color: var(--wb-chrome-text);
+  background: var(--wb-active-bg);
+  color: var(--wb-active-fg);
   border-color: var(--wb-accent-10);
 }
 
@@ -263,9 +267,14 @@ button:disabled {
 }
 
 .wb-task-tab.active {
-  background: var(--wb-chrome-30);
-  color: var(--wb-chrome-text);
+  background: var(--wb-active-bg);
+  color: var(--wb-active-fg);
   box-shadow: inset 0 -4px 0 var(--wb-accent-10);
+}
+
+.wb-task-tab.active .wb-sub {
+  color: var(--wb-active-fg);
+  opacity: 0.78;
 }
 
 .wb-task-tab i {
@@ -274,7 +283,7 @@ button:disabled {
 }
 
 .wb-task-tab.active i {
-  color: #ffffff;
+  color: var(--wb-accent-10);
 }
 
 .wb-drop-zone {
@@ -378,8 +387,8 @@ button:disabled {
 }
 
 .wb-step-item.active {
-  background: var(--wb-chrome-30);
-  color: var(--wb-chrome-text);
+  background: var(--wb-active-bg);
+  color: var(--wb-active-fg);
 }
 
 .wb-step-item.done {
@@ -460,6 +469,22 @@ button:disabled {
   color: #ffffff;
 }
 
+.ergo-stamp {
+  display: inline-flex;
+  align-items: center;
+  padding: 0 0.75rem;
+  border-left: 2px solid var(--wb-chrome-divider);
+  font-family: var(--wb-font-mono);
+  font-size: 0.72rem;
+  color: var(--wb-chrome-muted);
+}
+
+.dock-content {
+  flex: 1;
+  min-width: 0;
+  background: var(--wb-bg-60);
+}
+
 .retro-statusbar {
   position: sticky;
   bottom: 0;
@@ -505,22 +530,33 @@ button:disabled {
 }
 
 @media (max-width: 860px) {
-  .retro-statusbar {
-  position: sticky;
-  bottom: 0;
-  z-index: 25;
-  display: flex;
-  justify-content: space-between;
-  gap: 1rem;
-  padding: 0.3rem 0.9rem;
-  background: var(--wb-subbar-30);
-  border-top: 2px solid var(--wb-border);
+  .ergo-stamp {
+  display: inline-flex;
+  align-items: center;
+  padding: 0 0.75rem;
+  border-left: 2px solid var(--wb-chrome-divider);
   font-family: var(--wb-font-mono);
-  font-size: 0.74rem;
+  font-size: 0.72rem;
+  color: var(--wb-chrome-muted);
 }
 
-.mobile-tools-drawer {
+.dock-content {
+  flex: 1;
+  min-width: 0;
+  background: var(--wb-bg-60);
+}
+
+.retro-statusbar {
+    display: none;
+  }
+
+  .mobile-tools-drawer {
     display: block;
+  }
+
+  [data-tip]:hover::after,
+  [data-tip]:focus-visible::after {
+    display: none;
   }
 }
 

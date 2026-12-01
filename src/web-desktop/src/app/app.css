@@ -2,8 +2,6 @@
   min-height: 100vh;
   display: flex;
   flex-direction: column;
-  background: var(--wb-bg-60);
-  color: var(--wb-ink);
 }
 
 .topbar {
@@ -11,14 +9,11 @@
   top: 0;
   z-index: 40;
   display: flex;
-  flex-wrap: wrap;
   justify-content: space-between;
   align-items: center;
-  gap: 0.75rem;
   background: var(--wb-chrome-30);
   color: var(--wb-chrome-text);
   border-bottom: 2px solid var(--wb-border);
-  padding: 0;
 }
 
 .topbar-left,
@@ -32,6 +27,7 @@
 .theme-sq-btn {
   display: inline-flex;
   align-items: center;
+  justify-content: center;
   gap: 0.35rem;
   padding: 0 0.85rem;
   min-height: 48px;
@@ -45,6 +41,13 @@
   cursor: pointer;
 }
 
+.cmd-sq-btn {
+  width: 68px;
+  padding: 0;
+  flex-shrink: 0;
+  font-size: 1.25rem;
+}
+
 .theme-sq-btn {
   border-right: none;
   border-left: 2px solid var(--wb-border);
@@ -53,6 +56,15 @@
 .cmd-sq-btn:hover:not(:disabled),
 .theme-sq-btn:hover:not(:disabled) {
   background: var(--wb-hover-surface);
+}
+
+.cmd-sq-btn:disabled {
+  opacity: 1;
+  cursor: default;
+}
+
+.cmd-sq-btn:disabled > * {
+  opacity: 1;
 }
 
 .brand-stamp {
@@ -90,16 +102,6 @@
   display: block;
   font-family: var(--wb-font-mono);
   font-size: 0.7rem;
-  color: var(--wb-chrome-muted);
-}
-
-.ergo-stamp {
-  display: inline-flex;
-  align-items: center;
-  padding: 0 0.75rem;
-  border-left: 2px solid var(--wb-chrome-divider);
-  font-family: var(--wb-font-mono);
-  font-size: 0.72rem;
   color: var(--wb-chrome-muted);
 }
 
@@ -201,18 +203,41 @@
   min-height: 50px;
 }
 
-.rail-tools-stack .tool-cell.active {
-  background: var(--wb-accent-10);
-  color: #ffffff;
-}
-
-.dock-content {
-  flex: 1;
-  min-width: 0;
-  background: var(--wb-bg-60);
-}
-
 @media (max-width: 860px) {
+  .topbar {
+    flex-wrap: nowrap;
+    gap: 0;
+  }
+
+  .cmd-sq-btn {
+    width: 48px;
+  }
+
+  .brand-stamp {
+    padding: 0.25rem 0.55rem;
+    gap: 0.45rem;
+    min-width: 0;
+  }
+
+  .brand-stamp h1 {
+    font-size: 0.84rem;
+    white-space: nowrap;
+  }
+
+  .brand-stamp small,
+  .theme-sq-btn span,
+  .status-sq-btn span,
+  .ergo-stamp,
+  .rail-zone-title,
+  .rail-tools-stack {
+    display: none;
+  }
+
+  .theme-sq-btn,
+  .status-sq-btn {
+    padding: 0 0.7rem;
+  }
+
   .workspace-frame {
     flex-direction: column-reverse;
   }
@@ -227,15 +252,9 @@
     border-top: 2px solid var(--wb-border);
   }
 
-  .rail-zone-title,
-  .rail-tools-stack,
-  .ergo-stamp,
-  .retro-statusbar {
-    display: none;
-  }
-
   .rail-cell {
-    flex: 1;
+    flex: 1 1 0;
+    min-width: 0;
     width: auto;
     min-height: 56px;
     border-bottom: none;
@@ -245,7 +264,8 @@
   .rail-tools-zone {
     margin-top: 0;
     border-top: none;
-    flex: 1;
+    flex: 1 1 0;
+    min-width: 0;
     display: flex;
   }
 

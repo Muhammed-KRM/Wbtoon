@@ -9,13 +9,16 @@
 ## 1. Aktif Devir Kimliği
 | Alan | Değer |
 | :--- | :--- |
-| **Devir Numarası** | **`#008`** (Faz 5.5 Final — 60-30-10 Koyu Retro Mod + Beyaz Çerçeve/Gölge, İkon Audit & Doğrudan İşlem Yaptıran UX) |
-| **Son Güncelleme (ISO-8601)** | `2026-12-01T17:36:30+03:00` |
+| **Devir Numarası** | **`#009`** (Ön Kontrol & Faz 5.5 Mobil/Koyu Mod Cilası — Koyu Mod Beyaz Çerçeve/Navbar/Geri Oku, Aktif Sekme Kontrastı, Tek Satır Mobil Üst Bar) |
+| **Son Güncelleme (ISO-8601)** | `2026-12-01T17:59:00+03:00` |
 | **Ortam / Donanım** | `Windows`, `NVIDIA GeForce GTX 1650 (4096 MiB)`, `15.9 GB RAM`, `.NET 10.0.403`, `Python 3.12.16 (.venv)`, `ONNX Runtime 1.24.4 CUDA`, `Angular 22.3 / Node v26.13.0`, `Flutter 3.50.1 / Dart 3.14.0`, `Rust/Cargo 1.100.1`, `adb 37.0.3`, `Docker 29.8.1` |
 | **Aktif Test / Kalite Kapısı** | `.NET UnitTests: 28/28 PASS` \| `.NET IntegrationTests: 5/5 PASS` \| `Python ruff: 0 Error` \| `Python pytest: 30/30 PASS` \| `TS universal-capture Vitest: 4/4 PASS` \| `RemixIcon Audit: 3229/3229 glif PASS` \| `Angular Vitest: 9/9 PASS (0 Warning)` \| `Flutter test: 6/6 PASS` \| `Rust cargo test: 4/4 PASS` \| **Toplam: 86/86 Test PASS** |
 | **Aktif Branch / Uzak Repo** | `main` (`https://github.com/Muhammed-KRM/Wbtoon.git`) |
 
-## 2. Tamamlanan İşler Geçmişi (`Devir #008 .. #001`)
+## 2. Tamamlanan İşler Geçmişi (`Devir #009 .. #001`)
+- ✅ **Devir #009 (Faz 5.5 Son Kontrol & Mobil/Koyu Mod Cila Paketi):**
+  - Koyu modda sol menü rayı, üst bar ayırıcıları (`--wb-chrome-divider: #e6e0d4`), `68px` ray hizalı ok-ikonlu `GERİ` tuşu ve aktif sekme/butonlar (`--wb-active-bg: #f3efe6`, `--wb-active-fg: #141413`) yüksek kontrastlı hale getirildi.
+  - Mobilde (`< 860px`) üst bar tek satıra sığdırıldı (`48px`), `ADIM 1` dil seçenekleri düzenli hizalandı ve dokunmatikte taşan tooltip'ler gizlendi; `quality-gate.ps1` (`86/86 PASS`, `0 Warning`) ve canlı `5301`/`5305` sağlık kontrolleri doğrulandı.
 - ✅ **Devir #008 (Faz 5.5 Final — Retro Dark Mode, Görünmeyen İkon Düzeltmesi & Doğrudan İşlem Yaptıran UX):**
   - **60-30-10 Retro Koyu Mod + Tek Tıkla Kağıt Modu Geçişi:** `ThemeService` (`src/web-desktop/src/app/core/services/theme.service.ts`) + `[data-theme='dark']` Sıcak Sumi Obsidian (`#161513` / `#1F1E1B` / `#252420` / `#E04328`) paleti ve butonlarda tek parça kırık beyaz (`#F3EFE6`) çerçeve + sert ofset gölge tanımlandı; tüm bileşenlerdeki sabit `#ffffff` renkleri CSS değişkenlerine taşındı (`ng build` **0 Uyarı / 0 Hata**). `src/mobile/lib/main.dart` Flutter kabuğuna da `ThemeMode.dark` + AppBar'a tema geçiş butonu eklendi.
   - **Görünmeyen İkon Düzeltmesi & Otomatik İkon Kapısı:** Bozuk `ri-book-mark-line` sınıfı `ri-book-marked-line` olarak düzeltildi; `infra/scripts/quality-gate.ps1` Stage `[4/6]` içine projedeki tüm `ri-*` sınıflarını `remixicon.css` glifleriyle karşılaştıran otomatik denetim eklendi.
