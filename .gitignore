@@ -18,6 +18,7 @@ obj/
 venv/
 __pycache__/
 *.py[cod]
+*.egg-info/
 *.onnx
 *.pt
 *.pth

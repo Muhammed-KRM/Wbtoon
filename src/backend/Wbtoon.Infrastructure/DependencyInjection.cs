@@ -1,0 +1,58 @@
+using Microsoft.EntityFrameworkCore;
+using Microsoft.Extensions.Configuration;
+using Microsoft.Extensions.DependencyInjection;
+using Wbtoon.Application.Interfaces;
+using Wbtoon.Infrastructure.Diagnostics;
+using Wbtoon.Infrastructure.Persistence;
+
+namespace Wbtoon.Infrastructure;
+
+public static class DependencyInjection
+{
+    public static IServiceCollection AddWbtoonInfrastructure(this IServiceCollection services, IConfiguration config, bool registerBackgroundLogFlusher = true)
+    {
+        var connStr = ResolveConnectionString(config);
+
+        services.AddDbContext<AppDbContext>(opt =>
+            opt.UseNpgsql(connStr, npgsql =>
+            {
+                npgsql.UseVector();
+                npgsql.MigrationsAssembly(typeof(AppDbContext).Assembly.FullName);
+            }));
+
+        services.AddDbContext<LogDbContext>(opt =>
+            opt.UseNpgsql(connStr, npgsql =>
+            {
+                npgsql.MigrationsAssembly(typeof(LogDbContext).Assembly.FullName);
+            }));
+
+        services.AddDataProtection();
+        services.AddMemoryCache();
+        services.AddHttpClient();
+
+        services.AddSingleton<BoundedDiagnosticTracer>();
+        services.AddSingleton<IDiagnosticTracer>(sp => sp.GetRequiredService<BoundedDiagnosticTracer>());
+        services.AddScoped<IDiagnosticQueryService, DiagnosticQueryService>();
+
+        if (registerBackgroundLogFlusher)
+        {
+            services.AddHostedService<BackgroundLogFlushService>();
+        }
+
+        return services;
+    }
+
+    public static string ResolveConnectionString(IConfiguration config)
+    {
+        var explicitConn = config.GetConnectionString("DefaultConnection");
+        if (!string.IsNullOrWhiteSpace(explicitConn))
+            return explicitConn;
+
+        var host = config["POSTGRES_HOST"] ?? "127.0.0.1";
+        var port = config["POSTGRES_PORT"] ?? "5435";
+        var db = config["POSTGRES_DB"] ?? "wbtoon";
+        var user = config["POSTGRES_USER"] ?? "wbtoon_dev";
+        var pass = config["POSTGRES_PASSWORD"] ?? "wbtoon_local_pg_2026";
+        return $"Host={host};Port={port};Database={db};Username={user};Password={pass};Include Error Detail=true";
+    }
+}
