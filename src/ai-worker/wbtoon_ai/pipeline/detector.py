@@ -101,17 +101,17 @@ def _refine_solid_bubble_contour(
     img_h, img_w = rgb_image.shape[:2]
     tx, ty, tw, th = text_bbox
     rx, ry, rw, rh = _clamp_box(
-        tx - max(40, tw // 2),
-        ty - max(40, th),
-        tw + max(80, tw),
-        th + max(80, th * 2),
+        0,
+        ty - max(90, th * 2),
+        img_w,
+        th + max(180, th * 4),
         img_w,
         img_h,
     )
     roi = rgb_image[ry : ry + rh, rx : rx + rw].astype(np.int16)
     target = np.array(bg_rgb, dtype=np.int16).reshape(1, 1, 3)
     dist = np.max(np.abs(roi - target), axis=2)
-    mask = (dist <= 20).astype(np.uint8) * 255
+    mask = (dist <= 22).astype(np.uint8) * 255
 
     contours, _ = cv2.findContours(mask, cv2.RETR_EXTERNAL, cv2.CHAIN_APPROX_SIMPLE)
     cx = (tx - rx) + tw / 2.0
@@ -119,7 +119,7 @@ def _refine_solid_bubble_contour(
     for cnt in contours:
         if cv2.pointPolygonTest(cnt, (cx, cy), False) >= 0:
             cx0, cy0, cw, ch = cv2.boundingRect(cnt)
-            if cw >= tw and ch >= th and cw <= rw - 2 and ch <= rh - 2:
+            if cw >= tw and ch >= th and cw < max(tw + 2, img_w - 8) and ch < max(th + 2, rh - 4):
                 return _clamp_box(rx + cx0, ry + cy0, cw, ch, img_w, img_h)
     return fallback_bbox
 
@@ -161,8 +161,11 @@ def _has_separating_border(
     if strip.size == 0:
         return False
     row_means = np.mean(strip, axis=(1, 2))
-    # A solid dark outline row drops sharply below the bubble background luminance.
-    return bool(np.any(row_means < max(45.0, bg_luma - 75.0)))
+    # Light bubbles separate on dark borders; dark system boxes separate on bright neon borders.
+    if bg_luma >= 110.0:
+        return bool(np.any(row_means < bg_luma - 65.0))
+    row_p75 = np.percentile(np.mean(strip, axis=2), 75, axis=1)
+    return bool(np.any(row_p75 > bg_luma + 75.0))
 
 
 def _should_merge_blocks(rgb_image: np.ndarray, a: TextBlock, b: TextBlock) -> bool:

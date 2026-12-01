@@ -7,6 +7,7 @@ import io
 
 import numpy as np
 from PIL import Image
+
 from wbtoon_ai.config import WorkerConfig
 from wbtoon_ai.pipeline.ocr_router import is_watermark_or_url_text
 from wbtoon_ai.pipeline.orchestrator import PipelineOrchestrator

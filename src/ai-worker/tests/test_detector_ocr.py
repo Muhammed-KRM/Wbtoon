@@ -6,6 +6,7 @@ from pathlib import Path
 
 import numpy as np
 from PIL import Image, ImageDraw, ImageFont
+
 from wbtoon_ai.core.tracer import TraceCollector
 from wbtoon_ai.core.vram_manager import VramBudgetManager
 from wbtoon_ai.pipeline.detector import TextDetector

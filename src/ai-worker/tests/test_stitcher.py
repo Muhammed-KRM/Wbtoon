@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import cv2
 import numpy as np
+
 from wbtoon_ai.core.tracer import TraceCollector
 from wbtoon_ai.pipeline.stitcher import SmartStitcher, slice_back_to_pages
 

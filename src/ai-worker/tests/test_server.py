@@ -9,6 +9,7 @@ from pathlib import Path
 import numpy as np
 from fastapi.testclient import TestClient
 from PIL import Image, ImageDraw, ImageFont
+
 from wbtoon_ai.config import WorkerConfig
 from wbtoon_ai.pipeline.orchestrator import PipelineOrchestrator, decode_base64_image
 from wbtoon_ai.server import create_app

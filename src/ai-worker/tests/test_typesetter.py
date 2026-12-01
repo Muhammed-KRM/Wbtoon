@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import numpy as np
+
 from wbtoon_ai.core.tracer import TraceCollector
 from wbtoon_ai.pipeline.typesetter import (
     TURKISH_SAMPLE_CHARS,

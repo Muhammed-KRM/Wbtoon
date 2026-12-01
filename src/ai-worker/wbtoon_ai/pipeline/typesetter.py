@@ -11,7 +11,7 @@ import numpy as np
 from PIL import Image, ImageDraw, ImageFont
 
 from wbtoon_ai.core.tracer import TraceCollector, trace_step
-from wbtoon_ai.pipeline.font_matcher import FontMatcher
+from wbtoon_ai.pipeline.font_matcher import FontMatcher, apply_font_variation
 from wbtoon_ai.pipeline.style_renderer import (
     _rgb_to_hex,
     render_styled_text_onto_canvas,
@@ -101,6 +101,71 @@ def _compute_safe_inner_rect(
     inner_w = max(4, cw - 2 * pad_x)
     inner_h = max(4, ch - 2 * pad_y)
     return inner_x, inner_y, inner_w, inner_h
+
+
+def _compute_layout_geometry(
+    block: TextBlock | TranslatedBlockInput,
+    style: TextStyleAttributes | None,
+    img_w: int,
+    img_h: int,
+    default_max_pt: int,
+) -> tuple[tuple[int, int, int, int], int, bool]:
+    """Compute (inner_rect, block_max_pt, prefer_single_line) scaled to source typography."""
+    bx, by, bw, bh = (int(v) for v in block.bbox[:4])
+    container = style.container_type if style is not None else "speech_bubble"
+    hint = getattr(block, "font_size_hint", None)
+    est_src_pt = round((float(hint) / 0.75) if hint else float(bh))
+
+    if container == "free_text_or_sfx":
+        cx = bx + bw // 2
+        cy = by + bh // 2
+        max_half_w = max(bw // 2, min(cx - 16, img_w - 16 - cx))
+        target_w = min(max_half_w * 2, max(bw, round(bw * 1.65)))
+        target_h = min(img_h - 16, max(bh + 14, round(bh * 1.45)))
+        rx = max(0, min(img_w - max(8, target_w), cx - target_w // 2))
+        ry = max(0, min(img_h - max(8, target_h), cy - target_h // 2))
+        block_max_pt = int(np.clip(round(est_src_pt * 1.15), default_max_pt, 68))
+        return (rx, ry, max(8, target_w), max(8, target_h)), block_max_pt, (bh <= 75)
+
+    inner_x, inner_y, inner_w, inner_h = _compute_safe_inner_rect((bx, by, bw, bh), img_w=img_w, img_h=img_h)
+    mask_raw = getattr(block, "bubble_mask_bbox", None)
+    if mask_raw is not None and len(mask_raw) >= 4:
+        mx, my, mw, mh = (int(v) for v in mask_raw[:4])
+        if mw > bw * 1.12 and mw < img_w - 8:
+            fw = 0.62 if container == "scream_jagged" else 0.76
+            fh = 0.54 if container == "scream_jagged" else 0.68
+            exp_w = max(inner_w, min(round(mw * fw), round(bw * 1.38)))
+            exp_h = max(inner_h, min(round(mh * fh), round(bh * 1.35)))
+            cx = bx + bw // 2
+            cy = by + bh // 2
+            min_x = max(0, mx + 8)
+            min_y = max(0, my + 8)
+            max_x = min(img_w, mx + mw - 8)
+            max_y = min(img_h, my + mh - 8)
+            if max_x - min_x >= 16 and max_y - min_y >= 16:
+                exp_w = min(exp_w, max_x - min_x)
+                exp_h = min(exp_h, max_y - min_y)
+                inner_x = max(min_x, min(max_x - exp_w, cx - exp_w // 2))
+                inner_y = max(min_y, min(max_y - exp_h, cy - exp_h // 2))
+                inner_w = max(8, exp_w)
+                inner_h = max(8, exp_h)
+
+    scale_cap = 1.05 if container == "scream_jagged" else 0.94
+    block_max_pt = (
+        int(np.clip(round(est_src_pt * scale_cap), 18, default_max_pt)) if hint else default_max_pt
+    )
+    return (inner_x, inner_y, inner_w, inner_h), block_max_pt, False
+
+
+def _format_system_window_text(text: str, container: str) -> str:
+    if container != "system_window":
+        return text
+    for prefix in ("[SİSTEM]", "[SYSTEM]", "[Sistem]"):
+        if text.startswith(prefix) and len(text) > len(prefix):
+            rest = text[len(prefix) :].strip()
+            if rest and not rest.startswith("\n"):
+                return f"{prefix}\n{rest}"
+    return text
 
 
 def _select_contrast_colors(
@@ -205,15 +270,20 @@ class TurkishTypesetter:
         self.stroke_width = stroke_width
         self.color_order = color_order
         self.font_matcher = font_matcher or FontMatcher(custom_font_path=font_path)
-        self._font_cache: dict[tuple[str, int], ImageFont.FreeTypeFont | ImageFont.ImageFont] = {}
+        self._font_cache: dict[
+            tuple[str, int, int | None, str],
+            ImageFont.FreeTypeFont | ImageFont.ImageFont,
+        ] = {}
 
     def _load_font(
         self,
         size: int,
         custom_path: Path | None = None,
+        variation_weight: int | None = None,
+        archetype: str = "",
     ) -> ImageFont.FreeTypeFont | ImageFont.ImageFont:
         resolved = custom_path or self.font_path
-        cache_key = (str(resolved) if resolved else "__default__", size)
+        cache_key = (str(resolved) if resolved else "__default__", size, variation_weight, archetype)
         cached = self._font_cache.get(cache_key)
         if cached is not None:
             return cached
@@ -222,6 +292,7 @@ class TurkishTypesetter:
                 str(resolved),
                 size=size,
             )
+            apply_font_variation(font, variation_weight, archetype=archetype)
         else:
             font = ImageFont.load_default(size=size)
         self._font_cache[cache_key] = font
@@ -235,20 +306,31 @@ class TurkishTypesetter:
         max_height: int,
         font_file: Path | None = None,
         stroke_width: int | None = None,
+        max_pt_override: int | None = None,
+        variation_weight: int | None = None,
+        archetype: str = "",
+        prefer_single_line: bool = False,
     ) -> tuple[int, ImageFont.FreeTypeFont | ImageFont.ImageFont, str, tuple[int, int, int, int]]:
         """Binary-search largest font size in ``[min_pt, max_pt]`` fitting inside box."""
         effective_stroke = self.stroke_width if stroke_width is None else stroke_width
+        hi_limit = max(self.min_pt, max_pt_override if max_pt_override is not None else self.max_pt)
 
         def _try_size(
             pt: int,
+            single_line: bool = False,
         ) -> tuple[
             bool,
             ImageFont.FreeTypeFont | ImageFont.ImageFont,
             str,
             tuple[int, int, int, int],
         ]:
-            font = self._load_font(pt, custom_path=font_file)
-            wrapped = _wrap_text_greedy(draw, text, font, max_width, effective_stroke)
+            font = self._load_font(
+                pt,
+                custom_path=font_file,
+                variation_weight=variation_weight,
+                archetype=archetype,
+            )
+            wrapped = text if single_line else _wrap_text_greedy(draw, text, font, max_width, effective_stroke)
             spacing = max(2, round(pt * 0.18))
             bbox = draw.multiline_textbbox(
                 (0, 0),
@@ -263,8 +345,23 @@ class TurkishTypesetter:
             fits = text_w <= max_width and text_h <= max_height
             return fits, font, wrapped, bbox
 
+        if prefer_single_line and "\n" not in text:
+            sl_lo = max(self.min_pt, min(hi_limit, round(hi_limit * 0.72)))
+            sl_hi = hi_limit
+            sl_best = None
+            while sl_lo <= sl_hi:
+                mid = (sl_lo + sl_hi) // 2
+                fits, font, wrapped, bbox = _try_size(mid, single_line=True)
+                if fits:
+                    sl_best = (mid, font, wrapped, bbox)
+                    sl_lo = mid + 1
+                else:
+                    sl_hi = mid - 1
+            if sl_best is not None:
+                return sl_best
+
         lo = self.min_pt
-        hi = self.max_pt
+        hi = hi_limit
         best: (
             tuple[int, ImageFont.FreeTypeFont | ImageFont.ImageFont, str, tuple[int, int, int, int]]
             | None
@@ -332,24 +429,36 @@ class TurkishTypesetter:
                 continue
 
             bx, by, bw, bh = (int(v) for v in block.bbox[:4])
-            inner_x, inner_y, inner_w, inner_h = _compute_safe_inner_rect(
-                (bx, by, bw, bh),
+            use_cloned_style = style is not None and (style.style_explicit or bool(style_hint))
+            (inner_x, inner_y, inner_w, inner_h), block_max_pt, prefer_single_line = _compute_layout_geometry(
+                block,
+                style if use_cloned_style else None,
                 img_w=img_w,
                 img_h=img_h,
+                default_max_pt=self.max_pt,
             )
 
-            use_cloned_style = style is not None and (style.style_explicit or bool(style_hint))
             if use_cloned_style and style is not None:
                 font_choice = self.font_matcher.resolve(style, style_hint=style_hint)
+                formatted_text = _format_system_window_text(translated_text, style.container_type)
                 pt, _, wrapped, _ = self._fit_text(
                     draw,
-                    translated_text,
+                    formatted_text,
                     inner_w,
                     inner_h,
                     font_file=font_choice.font_path,
                     stroke_width=style.stroke_width_px,
+                    max_pt_override=block_max_pt,
+                    variation_weight=font_choice.variation_weight,
+                    archetype=font_choice.archetype,
+                    prefer_single_line=prefer_single_line,
                 )
-                font_2x = self._load_font(pt * 2, custom_path=font_choice.font_path)
+                font_2x = self._load_font(
+                    pt * 2,
+                    custom_path=font_choice.font_path,
+                    variation_weight=font_choice.variation_weight,
+                    archetype=font_choice.archetype,
+                )
                 render_styled_text_onto_canvas(
                     pil_img,
                     (inner_x, inner_y, inner_w, inner_h),

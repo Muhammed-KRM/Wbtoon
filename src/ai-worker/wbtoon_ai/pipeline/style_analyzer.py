@@ -109,10 +109,10 @@ def _classify_container(
     img_h, img_w = rgb_image.shape[:2]
     tx, ty, tw, th = block.bbox
     rx, ry, rw, rh = _clamp_box(
-        tx - max(32, tw // 3),
-        ty - max(32, th // 2),
-        tw + max(64, (tw * 2) // 3),
-        th + max(64, th),
+        0,
+        ty - max(90, th * 2),
+        img_w,
+        th + max(180, th * 4),
         img_w,
         img_h,
     )
@@ -131,13 +131,16 @@ def _classify_container(
         if area <= 10.0 or perim <= 1.0:
             continue
         circularity = (4.0 * np.pi * area) / (perim * perim)
-        _, _, cw, ch = cv2.boundingRect(cnt)
+        bx0, by0, cw, ch = cv2.boundingRect(cnt)
+        touches_edges = int(bx0 <= 1) + int(by0 <= 1) + int(bx0 + cw >= rw - 2) + int(by0 + ch >= rh - 2)
+        if touches_edges >= 3:
+            continue
         rect_fill = area / max(1.0, float(cw * ch))
         approx = cv2.approxPolyDP(cnt, 0.02 * perim, True)
 
-        if circularity < 0.42 and len(approx) >= 10:
+        if circularity < 0.45 and len(approx) >= 10:
             return "scream_jagged", glow_rgb
-        if rect_fill >= 0.86 and len(approx) <= 8:
+        if rect_fill >= 0.88 and len(approx) <= 8:
             return "narration_box", glow_rgb
         bg_luma = 0.2126 * block.bg_rgb[0] + 0.7152 * block.bg_rgb[1] + 0.0722 * block.bg_rgb[2]
         if not block.is_solid_bubble and bg_luma >= 180.0:
@@ -149,12 +152,40 @@ def _classify_container(
     return "speech_bubble", glow_rgb
 
 
+def _detect_outlined_sfx_masks(
+    patch_rgb: np.ndarray,
+) -> tuple[np.ndarray, np.ndarray, int] | None:
+    """Detect bright-fill glyph core and adjacent dark outline ring inside outlined SFX."""
+    gray = cv2.cvtColor(patch_rgb, cv2.COLOR_RGB2GRAY)
+    bright = (gray >= 210).astype(np.uint8)
+    dark = (gray <= 65).astype(np.uint8)
+    n_bright = int(np.count_nonzero(bright))
+    if n_bright < 20:
+        return None
+    kernel7 = cv2.getStructuringElement(cv2.MORPH_ELLIPSE, (7, 7))
+    bright_dil = cv2.dilate(bright, kernel7, iterations=1)
+    adj_dark = ((dark > 0) & (bright_dil > 0) & (bright == 0)).astype(np.uint8)
+    n_dark = int(np.count_nonzero(adj_dark))
+    if n_dark < max(20, int(n_bright * 0.25)):
+        return None
+
+    dist_dark = cv2.distanceTransform(adj_dark, cv2.DIST_L2, 3)
+    dark_radii = dist_dark[adj_dark > 0]
+    est_stroke = int(np.clip(round(float(np.percentile(dark_radii, 85)) * 1.6), 3, 6)) if dark_radii.size else 4
+    return bright, adj_dark, est_stroke
+
+
 def _extract_foreground_mask(
     patch_rgb: np.ndarray,
     bg_rgb: tuple[int, int, int],
     container: ContainerKind,
 ) -> np.ndarray:
     """Build a binary glyph mask inside the text bounding box."""
+    if container == "free_text_or_sfx":
+        outlined = _detect_outlined_sfx_masks(patch_rgb)
+        if outlined is not None:
+            return outlined[0]
+
     if container != "free_text_or_sfx":
         bg_arr = np.array(bg_rgb, dtype=np.int16).reshape(1, 1, 3)
         diff = np.max(np.abs(patch_rgb.astype(np.int16) - bg_arr), axis=2)
@@ -228,7 +259,14 @@ def _extract_colors_and_stroke(
     ring_mask = (dil3 > 0) & (dil1 == 0)
     stroke_rgb: tuple[int, int, int] | None = None
     stroke_width_px = 0
-    if int(np.count_nonzero(ring_mask)) >= 12:
+    if container == "free_text_or_sfx":
+        outlined = _detect_outlined_sfx_masks(patch_rgb)
+        if outlined is not None:
+            _, adj_dark, est_stroke = outlined
+            med_dark = np.median(patch_rgb[adj_dark > 0], axis=0)
+            stroke_rgb = (int(med_dark[0]), int(med_dark[1]), int(med_dark[2]))
+            stroke_width_px = est_stroke
+    elif int(np.count_nonzero(ring_mask)) >= 12:
         ring_med = np.median(patch_rgb[ring_mask], axis=0)
         cand = (int(ring_med[0]), int(ring_med[1]), int(ring_med[2]))
         diff_bg = max(abs(cand[i] - bg_rgb[i]) for i in range(3))
@@ -240,7 +278,14 @@ def _extract_colors_and_stroke(
     if container == "free_text_or_sfx" and stroke_width_px == 0:
         fg_luma = 0.2126 * fg_rgb[0] + 0.7152 * fg_rgb[1] + 0.0722 * fg_rgb[2]
         stroke_rgb = (17, 17, 17) if fg_luma >= 120.0 else (255, 255, 255)
-        stroke_width_px = 3
+        stroke_width_px = 4
+
+    if container == "system_window":
+        stroke_rgb = None
+        stroke_width_px = 0
+        fg_luma = 0.2126 * fg_rgb[0] + 0.7152 * fg_rgb[1] + 0.0722 * fg_rgb[2]
+        if fg_luma >= 180.0:
+            fg_rgb = (236, 248, 255)
 
     return fg_rgb, has_gradient, gradient_end_rgb, stroke_rgb, stroke_width_px
 
@@ -250,6 +295,7 @@ def _estimate_weight_and_italic(
     fg_mask: np.ndarray,
     line_count: int,
     container: ContainerKind,
+    stroke_width_px: int = 0,
 ) -> tuple[Literal["light", "regular", "bold", "black"], bool]:
     """Estimate font weight from stroke-width/cap-height ratio and italic slant via Sobel."""
     fg_u8 = (fg_mask > 0).astype(np.uint8)
@@ -276,6 +322,8 @@ def _estimate_weight_and_italic(
 
     if container == "scream_jagged" and weight in ("light", "regular"):
         weight = "bold"
+    if container == "free_text_or_sfx" and stroke_width_px >= 3 and weight in ("light", "regular"):
+        weight = "black" if ratio >= 0.14 else "bold"
 
     gx = cv2.Sobel(fg_u8.astype(np.float32), cv2.CV_32F, 1, 0, ksize=3)
     gy = cv2.Sobel(fg_u8.astype(np.float32), cv2.CV_32F, 0, 1, ksize=3)
@@ -337,7 +385,9 @@ class StyleAnalyzer:
         fg_rgb, has_gradient, gradient_end, stroke_rgb, stroke_w = _extract_colors_and_stroke(
             patch, fg_mask, block.bg_rgb, container
         )
-        weight, is_italic = _estimate_weight_and_italic(patch, fg_mask, block.line_count, container)
+        weight, is_italic = _estimate_weight_and_italic(
+            patch, fg_mask, block.line_count, container, stroke_width_px=stroke_w
+        )
         if container == "thought_whisper":
             is_italic = True
 

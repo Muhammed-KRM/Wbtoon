@@ -175,15 +175,19 @@ def _build_text_mask(
         adaptive = cv2.adaptiveThreshold(
             gray, 255, cv2.ADAPTIVE_THRESH_GAUSSIAN_C, cv2.THRESH_BINARY_INV, 15, 8
         )
-        bright = (gray >= 220).astype(np.uint8) * 255
-        edges = cv2.Canny(gray, 90, 200)
-        glyph = cv2.bitwise_and(cv2.bitwise_or(cv2.bitwise_or(adaptive, bright), edges), poly_mask)
+        bright = (gray >= 210).astype(np.uint8) * 255
+        dark_outline = (gray <= 65).astype(np.uint8) * 255
+        edges = cv2.Canny(gray, 80, 180)
+        core = cv2.bitwise_or(cv2.bitwise_or(adaptive, bright), edges)
+        core_dil = cv2.dilate(core, np.ones((9, 9), dtype=np.uint8), iterations=1)
+        outline_near = cv2.bitwise_and(dark_outline, core_dil)
+        glyph = cv2.bitwise_and(cv2.bitwise_or(core, outline_near), poly_mask)
         if int(np.count_nonzero(glyph)) >= 12:
             close_k = np.ones((3, 3), dtype=np.uint8)
             mask = cv2.morphologyEx(glyph, cv2.MORPH_CLOSE, close_k, iterations=1)
 
     if dilate_px > 0:
-        eff_dilate = 3 if geom.container_type == "free_text_or_sfx" else dilate_px
+        eff_dilate = 5 if geom.container_type == "free_text_or_sfx" else dilate_px
         k = eff_dilate * 2 + 1
         kernel = cv2.getStructuringElement(cv2.MORPH_ELLIPSE, (k, k))
         mask = cv2.dilate(mask, kernel, iterations=1)

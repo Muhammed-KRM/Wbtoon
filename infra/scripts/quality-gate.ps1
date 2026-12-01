@@ -23,7 +23,8 @@ try {
     Write-Host "=== [2/4] Python 3.12 AI Worker Lint & Pytest ==="
     $py = "src\ai-worker\.venv\Scripts\python.exe"
     if (Test-Path $py) {
-        & $py -m ruff check "src\ai-worker\wbtoon_ai" "src\ai-worker\tests" 2>$null
+        & $py -m ruff check --config "src\ai-worker\pyproject.toml" "src\ai-worker\wbtoon_ai" "src\ai-worker\tests"
+        if ($LASTEXITCODE -ne 0) { throw "Python ruff lint basarisiz." }
         if (Test-Path "src\ai-worker\tests") {
             & $py -m pytest "src\ai-worker\tests" -q
             if ($LASTEXITCODE -ne 0) { throw "Python pytest basarisiz." }

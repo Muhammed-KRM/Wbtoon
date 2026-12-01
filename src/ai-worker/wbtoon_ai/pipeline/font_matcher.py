@@ -15,14 +15,14 @@ TURKISH_SAMPLE_CHARS = "ğĞüÜşŞıİöÖçÇ"
 _FONTS_DIR = Path(__file__).resolve().parent.parent / "fonts"
 
 _ARCHETYPE_PREFERENCES: dict[str, tuple[str, ...]] = {
-    "dialogue_sans": ("BalsamiqSans-Regular.ttf", "Nunito-Bold.ttf", "segoeui.ttf", "DejaVuSans.ttf"),
-    "shout_action": ("BalsamiqSans-Bold.ttf", "Rubik-Black.ttf", "segoeuib.ttf", "DejaVuSans-Bold.ttf"),
+    "dialogue_sans": ("Nunito-Bold.ttf", "BalsamiqSans-Regular.ttf", "segoeui.ttf", "DejaVuSans.ttf"),
+    "shout_action": ("Rubik-Black.ttf", "Kanit-Black.ttf", "BalsamiqSans-Bold.ttf", "segoeuib.ttf", "DejaVuSans-Bold.ttf"),
     "thought_italic": ("Nunito-Italic.ttf", "Caveat-Bold.ttf", "segoeuii.ttf", "DejaVuSans-Oblique.ttf"),
     "handwritten_casual": ("PatrickHand-Regular.ttf", "Caveat-Bold.ttf", "ShantellSans-Medium.ttf", "segoeui.ttf"),
     "narration_serif": ("CrimsonPro-SemiBold.ttf", "georgia.ttf", "DejaVuSerif.ttf"),
     "system_ui": ("ChakraPetch-SemiBold.ttf", "ChakraPetch-Bold.ttf", "consola.ttf", "DejaVuSansMono.ttf"),
-    "horror_demonic": ("Underdog-Regular.ttf", "Rubik-Black.ttf", "BalsamiqSans-Bold.ttf"),
-    "sfx_brush": ("ShantellSans-Medium.ttf", "Rubik-Black.ttf", "Caveat-Bold.ttf"),
+    "horror_demonic": ("Underdog-Regular.ttf", "Rubik-Black.ttf", "Kanit-Black.ttf", "BalsamiqSans-Bold.ttf"),
+    "sfx_brush": ("Kanit-Black.ttf", "Anton-Regular.ttf", "Rubik-Black.ttf", "ShantellSans-Medium.ttf"),
 }
 
 _HINT_TO_ARCHETYPE: dict[str, str] = {
@@ -49,6 +49,14 @@ _SYSTEM_FONT_ROOTS = (
 )
 
 
+_WEIGHT_TO_AXIS: dict[str, int] = {
+    "light": 350,
+    "regular": 480,
+    "bold": 750,
+    "black": 900,
+}
+
+
 @dataclass(frozen=True)
 class ResolvedFontChoice:
     """Resolved Turkish-safe font file and synthetic bold/italic hints."""
@@ -57,6 +65,46 @@ class ResolvedFontChoice:
     font_path: Path | None
     synthetic_bold: bool
     synthetic_italic: bool
+    variation_weight: int | None = None
+
+
+def apply_font_variation(
+    font: ImageFont.FreeTypeFont | ImageFont.ImageFont,
+    weight_value: int | None,
+    archetype: str = "",
+) -> None:
+    """Apply FreeType variable-font axes (Weight/Informality) when supported."""
+    if weight_value is None:
+        return
+    get_axes = getattr(font, "get_variation_axes", None)
+    set_axes = getattr(font, "set_variation_by_axes", None)
+    if not callable(get_axes) or not callable(set_axes):
+        return
+    try:
+        axes = get_axes()
+    except (OSError, ValueError, AttributeError):
+        return
+    if not axes:
+        return
+
+    axis_values: list[float] = []
+    for ax in axes:
+        raw_name = ax.get("name", b"")
+        name = raw_name.decode("utf-8", errors="ignore").lower() if isinstance(raw_name, bytes) else str(raw_name).lower()
+        lo = float(ax["minimum"])
+        hi = float(ax["maximum"])
+        default = float(ax["default"])
+        if "weight" in name or name == "wght":
+            axis_values.append(max(lo, min(hi, float(weight_value))))
+        elif "informality" in name and archetype == "sfx_brush":
+            axis_values.append(max(lo, min(hi, 35.0)))
+        else:
+            axis_values.append(default)
+
+    try:
+        set_axes(axis_values)
+    except (OSError, ValueError, AttributeError):
+        return
 
 
 @lru_cache(maxsize=64)
@@ -96,7 +144,19 @@ class FontMatcher:
         if style_hint:
             mapped = _HINT_TO_ARCHETYPE.get(style_hint.strip().lower())
             if mapped:
-                archetype = mapped
+                if style.style_explicit:
+                    if style.container_type == "system_window":
+                        archetype = "system_ui"
+                    elif style.container_type == "free_text_or_sfx" and (
+                        style.font_weight in ("bold", "black") or style.stroke_width_px >= 3
+                    ):
+                        archetype = "sfx_brush"
+                    elif style.container_type == "speech_bubble" and style.font_weight in ("light", "regular") and mapped == "shout_action":
+                        archetype = "dialogue_sans"
+                    else:
+                        archetype = mapped
+                else:
+                    archetype = mapped
 
         if style.font_weight in ("bold", "black") and archetype == "dialogue_sans":
             archetype = "shout_action"
@@ -119,8 +179,27 @@ class FontMatcher:
                     if chosen_path is not None:
                         break
 
+        variation_weight = _WEIGHT_TO_AXIS.get(style.font_weight, 480)
+        if archetype == "dialogue_sans" and style.font_weight == "regular":
+            variation_weight = 520
+
         name_lower = chosen_path.name.lower() if chosen_path else ""
-        has_native_bold = any(tag in name_lower for tag in ("bold", "black", "semibold", "segoeuib"))
+        has_native_bold = any(tag in name_lower for tag in ("bold", "black", "semibold", "segoeuib", "anton"))
+        has_var_weight = False
+        if chosen_path is not None:
+            try:
+                ft = ImageFont.truetype(str(chosen_path), 20)
+                sub = str(ft.getname()[1]).lower()
+                if any(tag in sub for tag in ("bold", "black", "semibold")):
+                    has_native_bold = True
+                axes = ft.get_variation_axes()
+                if any("weight" in (a.get("name", b"").decode("utf-8", "ignore").lower() if isinstance(a.get("name"), bytes) else str(a.get("name", "")).lower()) for a in axes):
+                    has_var_weight = True
+            except (OSError, ValueError, AttributeError):
+                pass
+        if has_var_weight and style.font_weight in ("bold", "black"):
+            has_native_bold = True
+
         has_native_italic = any(tag in name_lower for tag in ("italic", "oblique", "segoeuii"))
 
         return ResolvedFontChoice(
@@ -128,4 +207,5 @@ class FontMatcher:
             font_path=chosen_path,
             synthetic_bold=style.font_weight in ("bold", "black") and not has_native_bold,
             synthetic_italic=style.is_italic and not has_native_italic,
+            variation_weight=variation_weight,
         )

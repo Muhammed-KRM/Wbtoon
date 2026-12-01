@@ -2,9 +2,17 @@
 
 from __future__ import annotations
 
+import math
+
 import numpy as np
 from PIL import Image, ImageDraw, ImageFont
-from wbtoon_ai.pipeline.font_matcher import FontMatcher, font_supports_turkish
+
+from wbtoon_ai.pipeline.detector import _merge_bubble_lines
+from wbtoon_ai.pipeline.font_matcher import (
+    FontMatcher,
+    apply_font_variation,
+    font_supports_turkish,
+)
 from wbtoon_ai.pipeline.inpainter import HybridInpainter
 from wbtoon_ai.pipeline.style_analyzer import StyleAnalyzer
 from wbtoon_ai.pipeline.typesetter import TurkishTypesetter
@@ -145,3 +153,161 @@ def test_bubbleless_free_text_inpaint_and_rotated_turkish_typeset_preserve_artwo
     assert layer.font_family == "sfx_brush"
     assert layer.container_type == "free_text_or_sfx"
     assert layer.rotation_deg == -12.0
+
+
+def test_variable_font_weight_axis_increases_glyph_ink() -> None:
+    matcher = FontMatcher()
+    rubik_path = matcher.resolve(TextStyleAttributes(style_archetype="shout_action", font_weight="black")).font_path
+    assert rubik_path is not None
+
+    light_canvas = Image.new("L", (240, 80), 0)
+    heavy_canvas = Image.new("L", (240, 80), 0)
+
+    f_light = ImageFont.truetype(str(rubik_path), 44)
+    apply_font_variation(f_light, 350, "shout_action")
+    ImageDraw.Draw(light_canvas).text((20, 12), "GEBER!", fill=255, font=f_light)
+
+    f_heavy = ImageFont.truetype(str(rubik_path), 44)
+    apply_font_variation(f_heavy, 900, "shout_action")
+    ImageDraw.Draw(heavy_canvas).text((20, 12), "GEBER!", fill=255, font=f_heavy)
+
+    light_ink = int(np.count_nonzero(np.array(light_canvas) > 60))
+    heavy_ink = int(np.count_nonzero(np.array(heavy_canvas) > 60))
+    assert heavy_ink > int(light_ink * 1.25)
+
+
+def test_full_width_oval_speech_and_jagged_scream_classify_accurately() -> None:
+    img = Image.new("RGB", (800, 560), (42, 48, 60))
+    draw = ImageDraw.Draw(img)
+    draw.ellipse((70, 35, 730, 245), fill=(255, 255, 255), outline=(10, 10, 10), width=4)
+
+    pts: list[tuple[float, float]] = []
+    cx, cy = 400.0, 410.0
+    for i in range(24):
+        ang = (2.0 * math.pi * i) / 24.0
+        r = 310.0 if i % 2 == 0 else 210.0
+        ry = 135.0 if i % 2 == 0 else 85.0
+        pts.append((cx + r * math.cos(ang), cy + ry * math.sin(ang)))
+    draw.polygon(pts, fill=(255, 255, 255), outline=(10, 10, 10), width=4)
+
+    arr = np.array(img, dtype=np.uint8)
+    speech_blk = TextBlock(
+        id="oval_1",
+        polygon=_rect_poly(220, 110, 360, 56),
+        bbox=(220, 110, 360, 56),
+        is_solid_bubble=True,
+        bg_rgb=(255, 255, 255),
+        bg_variance=0.2,
+    )
+    scream_blk = TextBlock(
+        id="scream_1",
+        polygon=_rect_poly(260, 380, 280, 60),
+        bbox=(260, 380, 280, 60),
+        is_solid_bubble=True,
+        bg_rgb=(255, 255, 255),
+        bg_variance=0.2,
+    )
+    analyzer = StyleAnalyzer()
+    s1 = analyzer.analyze_block(arr, speech_blk)
+    s2 = analyzer.analyze_block(arr, scream_blk)
+    assert s1.container_type == "speech_bubble"
+    assert s2.container_type == "scream_jagged"
+
+
+def test_dark_system_window_lines_merge_into_single_block() -> None:
+    img = Image.new("RGB", (800, 300), (20, 28, 52))
+    draw = ImageDraw.Draw(img)
+    draw.rectangle((45, 35, 755, 265), outline=(45, 212, 255), width=4)
+    arr = np.array(img, dtype=np.uint8)
+
+    lines = [
+        TextBlock(
+            id="l0",
+            polygon=_rect_poly(335, 105, 130, 28),
+            bbox=(335, 105, 130, 28),
+            bubble_mask_bbox=(45, 35, 710, 230),
+            is_solid_bubble=True,
+            bg_rgb=(20, 28, 52),
+            bg_variance=1.0,
+            font_size_hint=21.0,
+        ),
+        TextBlock(
+            id="l1",
+            polygon=_rect_poly(240, 140, 320, 28),
+            bbox=(240, 140, 320, 28),
+            bubble_mask_bbox=(45, 35, 710, 230),
+            is_solid_bubble=True,
+            bg_rgb=(20, 28, 52),
+            bg_variance=1.0,
+            font_size_hint=21.0,
+        ),
+        TextBlock(
+            id="l2",
+            polygon=_rect_poly(310, 175, 180, 28),
+            bbox=(310, 175, 180, 28),
+            bubble_mask_bbox=(45, 35, 710, 230),
+            is_solid_bubble=True,
+            bg_rgb=(20, 28, 52),
+            bg_variance=1.0,
+            font_size_hint=21.0,
+        ),
+    ]
+    merged = _merge_bubble_lines(arr, lines, segment_index=0, solid_variance_threshold=35.0)
+    assert len(merged) == 1
+    assert merged[0].line_count == 3
+    style = StyleAnalyzer().analyze_block(arr, merged[0])
+    assert style.container_type == "system_window"
+    assert style.has_glow is True
+
+
+def test_outlined_bubbleless_sfx_keeps_large_font_size_and_heavy_stroke() -> None:
+    arr = np.zeros((220, 800, 3), dtype=np.uint8)
+    for y in range(220):
+        for x in range(800):
+            arr[y, x] = (50 + ((x // 40) % 4) * 25, 130, 200)
+    img = Image.fromarray(arr, mode="RGB")
+    kanit = FontMatcher().resolve(TextStyleAttributes(style_archetype="sfx_brush", font_weight="black")).font_path
+    font = ImageFont.truetype(str(kanit), 44) if kanit else ImageFont.load_default(size=44)
+    ImageDraw.Draw(img).text(
+        (205, 88),
+        "SWORD QI BURST!",
+        fill=(255, 255, 255),
+        font=font,
+        stroke_width=4,
+        stroke_fill=(12, 12, 12),
+    )
+    orig = np.array(img, dtype=np.uint8)
+    raw_block = TextBlock(
+        id="sfx_burst",
+        polygon=_rect_poly(205, 92, 391, 44),
+        bbox=(205, 92, 391, 44),
+        is_solid_bubble=False,
+        bg_rgb=(80, 130, 200),
+        bg_variance=650.0,
+        font_size_hint=33.0,
+    )
+    style = StyleAnalyzer().analyze_block(orig, raw_block)
+    assert style.container_type == "free_text_or_sfx"
+    assert style.stroke_width_px >= 3
+    assert style.font_weight in ("bold", "black")
+    assert style.style_archetype == "sfx_brush"
+
+    tr_input = TranslatedBlockInput(
+        block_id="sfx_burst",
+        segment_index=0,
+        bbox=list(raw_block.bbox),
+        polygon=raw_block.polygon,
+        bg_rgb=list(raw_block.bg_rgb),
+        is_solid_bubble=False,
+        source_text="SWORD QI BURST!",
+        translated_text="KILIÇ QİSİ PATLAMASI!",
+        font_size_hint=33.0,
+        style=style,
+        style_hint="shout",
+    )
+    cleaned = HybridInpainter(use_cuda=False).inpaint(orig, [tr_input])
+    _, layers = TurkishTypesetter().typeset(cleaned, [tr_input])
+    assert len(layers) == 1
+    assert layers[0].font_size >= 34
+    assert layers[0].stroke_width >= 3
+    assert layers[0].font_family == "sfx_brush"
