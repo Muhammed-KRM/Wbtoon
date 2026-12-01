@@ -1,0 +1,78 @@
+name: wbtoon-dev
+
+services:
+  postgres:
+    image: pgvector/pgvector:pg16
+    container_name: wbtoon-dev-postgres
+    restart: unless-stopped
+    environment:
+      POSTGRES_DB: ${POSTGRES_DB:-wbtoon}
+      POSTGRES_USER: ${POSTGRES_USER:-wbtoon_dev}
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:-CHANGE_ME_LOCAL_PG_PASS}
+    ports:
+      - "127.0.0.1:${POSTGRES_PORT:-5435}:5432"
+    volumes:
+      - wbtoon-dev-pgdata:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U ${POSTGRES_USER:-wbtoon_dev} -d ${POSTGRES_DB:-wbtoon}"]
+      interval: 5s
+      timeout: 5s
+      retries: 10
+
+  redis:
+    image: redis:7-alpine
+    container_name: wbtoon-dev-redis
+    restart: unless-stopped
+    command: ["redis-server", "--appendonly", "yes"]
+    ports:
+      - "127.0.0.1:${REDIS_PORT:-6382}:6379"
+    volumes:
+      - wbtoon-dev-redisdata:/data
+    healthcheck:
+      test: ["CMD", "redis-cli", "ping"]
+      interval: 5s
+      timeout: 3s
+      retries: 10
+
+  rabbitmq:
+    image: rabbitmq:3-management-alpine
+    container_name: wbtoon-dev-rabbitmq
+    restart: unless-stopped
+    environment:
+      RABBITMQ_DEFAULT_USER: ${RABBITMQ_USER:-wbtoon_mq}
+      RABBITMQ_DEFAULT_PASS: ${RABBITMQ_PASS:-CHANGE_ME_LOCAL_MQ_PASS}
+    ports:
+      - "127.0.0.1:${RABBITMQ_PORT:-5675}:5672"
+      - "127.0.0.1:${RABBITMQ_MGMT_PORT:-15675}:15672"
+    volumes:
+      - wbtoon-dev-rmqdata:/var/lib/rabbitmq
+    healthcheck:
+      test: ["CMD", "rabbitmq-diagnostics", "-q", "ping"]
+      interval: 10s
+      timeout: 5s
+      retries: 10
+
+  minio:
+    image: minio/minio:latest
+    container_name: wbtoon-dev-minio
+    restart: unless-stopped
+    command: server /data --console-address ":9001"
+    environment:
+      MINIO_ROOT_USER: ${MINIO_ROOT_USER:-wbtoon_minio}
+      MINIO_ROOT_PASSWORD: ${MINIO_ROOT_PASSWORD:-CHANGE_ME_LOCAL_MINIO_PASS}
+    ports:
+      - "127.0.0.1:${MINIO_API_PORT:-9020}:9000"
+      - "127.0.0.1:${MINIO_CONSOLE_PORT:-9021}:9001"
+    volumes:
+      - wbtoon-dev-miniodata:/data
+    healthcheck:
+      test: ["CMD", "mc", "ready", "local"]
+      interval: 10s
+      timeout: 5s
+      retries: 10
+
+volumes:
+  wbtoon-dev-pgdata:
+  wbtoon-dev-redisdata:
+  wbtoon-dev-rmqdata:
+  wbtoon-dev-miniodata:

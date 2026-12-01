@@ -1,0 +1,44 @@
+# Gizli bilgiler ve yerel ayarlar
+.env
+.env.*
+!.env.example
+ai_provider_settings*.json
+logs/
+Storage/
+
+# .NET
+bin/
+obj/
+*.user
+*.suo
+.vs/
+
+# Python / AI Modelleri
+.venv/
+venv/
+__pycache__/
+*.py[cod]
+*.onnx
+*.pt
+*.pth
+*.safetensors
+*.gguf
+
+# Node / Angular / TypeScript
+node_modules/
+dist/
+.angular/
+
+# Rust / Tauri
+target/
+
+# Flutter / Android / iOS
+.dart_tool/
+.packages
+build/
+.flutter-plugins
+.flutter-plugins-dependencies
+*.apk
+*.aab
+*.ipa
+.idea/
