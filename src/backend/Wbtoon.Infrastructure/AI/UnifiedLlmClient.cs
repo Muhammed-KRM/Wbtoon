@@ -175,14 +175,16 @@ public sealed partial class UnifiedLlmClient(
     {
         var endpointUrl = $"{baseUrl.TrimEnd('/')}/chat/completions";
         var effectiveTemp = temperature ?? GetDefaultTemperature(request.Stage);
+        var isLiveFast = request.Stage == PipelineStageType.LiveLlm;
         // Reasoning/thinking models (e.g. gemini-3.8-flash-tiered) count internal <think> tokens
-        // against max_tokens; give a 16384 ceiling by default so even 15-35 block batches never truncate.
-        var effectiveMaxTokens = maxTokens ?? 16384;
+        // against max_tokens; disable reasoning for LiveLlm fast mode and give 16384 for StudioLlm.
+        var effectiveMaxTokens = maxTokens ?? (isLiveFast ? 4096 : 16384);
+        var reasoningEffort = isLiveFast ? "none" : null;
         var (systemPrompt, userPrompt) = BuildPrompts(request);
 
         var attempt0 = await SendChatCompletionAsync(
             traceId, provider, endpointUrl, modelId, apiKey, systemPrompt, userPrompt,
-            effectiveTemp, effectiveMaxTokens, retryAttempt: 0, ct);
+            effectiveTemp, effectiveMaxTokens, reasoningEffort, retryAttempt: 0, ct);
 
         var retriedWithoutParams = false;
         var finalAttempt = attempt0;
@@ -192,7 +194,7 @@ public sealed partial class UnifiedLlmClient(
             retriedWithoutParams = true;
             finalAttempt = await SendChatCompletionAsync(
                 traceId, provider, endpointUrl, modelId, apiKey, systemPrompt, userPrompt,
-                temperature: null, maxTokens: null, retryAttempt: 1, ct);
+                temperature: null, maxTokens: null, reasoningEffort: null, retryAttempt: 1, ct);
         }
 
         if (!finalAttempt.IsSuccess)
@@ -213,7 +215,7 @@ public sealed partial class UnifiedLlmClient(
             // Thinking model hit max_tokens cap before finishing JSON; retry once without max_tokens cap.
             var retryAttempt = await SendChatCompletionAsync(
                 traceId, provider, endpointUrl, modelId, apiKey, systemPrompt, userPrompt,
-                temperature: effectiveTemp, maxTokens: null, retryAttempt: 1, ct);
+                temperature: effectiveTemp, maxTokens: null, reasoningEffort: null, retryAttempt: 1, ct);
             if (!retryAttempt.IsSuccess)
                 throw;
 
@@ -224,7 +226,7 @@ public sealed partial class UnifiedLlmClient(
 
     private async Task<HttpCallAttemptResult> SendChatCompletionAsync(
         Guid traceId, string provider, string endpointUrl, string modelId, string? apiKey,
-        string systemPrompt, string userPrompt, double? temperature, int? maxTokens, int retryAttempt, CancellationToken ct)
+        string systemPrompt, string userPrompt, double? temperature, int? maxTokens, string? reasoningEffort, int retryAttempt, CancellationToken ct)
     {
         var payload = new JsonObject
         {
@@ -240,6 +242,8 @@ public sealed partial class UnifiedLlmClient(
             payload["temperature"] = temperature.Value;
         if (maxTokens.HasValue)
             payload["max_tokens"] = maxTokens.Value;
+        if (!string.IsNullOrWhiteSpace(reasoningEffort))
+            payload["reasoning_effort"] = reasoningEffort;
 
         var client = httpClientFactory.CreateClient("UnifiedLlm");
         using var httpReq = new HttpRequestMessage(HttpMethod.Post, endpointUrl)
@@ -382,6 +386,7 @@ public sealed partial class UnifiedLlmClient(
         errorBody.Contains("temperature", StringComparison.OrdinalIgnoreCase) ||
         errorBody.Contains("max_tokens", StringComparison.OrdinalIgnoreCase) ||
         errorBody.Contains("max_completion_tokens", StringComparison.OrdinalIgnoreCase) ||
+        errorBody.Contains("reasoning_effort", StringComparison.OrdinalIgnoreCase) ||
         errorBody.Contains("unsupported", StringComparison.OrdinalIgnoreCase);
 
     private static double GetDefaultTemperature(PipelineStageType stage) => stage switch
@@ -393,6 +398,15 @@ public sealed partial class UnifiedLlmClient(
 
     private static (string SystemPrompt, string UserPrompt) BuildPrompts(LlmTranslationRequest request)
     {
+        if (request.Stage == PipelineStageType.LiveLlm)
+        {
+            var fastPrompt =
+                $"Fast webtoon translator to '{request.TargetLang}'. Return ONLY valid compact JSON: " +
+                "{\"translations\":[{\"id\":\"...\",\"tr\":\"...\"}]}. Keep exact ids. No commentary, no markdown.";
+            var compactBlocks = request.Blocks.Select(b => new { id = b.Id, t = b.SourceText });
+            return (fastPrompt, JsonSerializer.Serialize(new { lang = request.TargetLang, b = compactBlocks }, JsonOptions));
+        }
+
         var stageInstruction = request.Stage switch
         {
             PipelineStageType.LiveLlm => "Translate fast and naturally for live webtoon overlay reading.",

@@ -1,9 +1,12 @@
 import type {
+  AutoSweepChunkRequestMessage,
+  AutoSweepChunkResponseMessage,
   HealthCheckRequestMessage,
   HealthCheckResponseMessage,
   InstantScreenRequestMessage,
   InstantScreenResponseMessage,
   LiveOverlayLayerDto,
+  StripOverlayPayload,
   TranslateChunkRequestMessage,
   TranslateChunkResponseMessage,
   TranslatedStripPayload,
@@ -14,10 +17,18 @@ declare const chrome: {
     onMessage: {
       addListener: (
         fn: (
-          msg: TranslateChunkRequestMessage | HealthCheckRequestMessage | InstantScreenRequestMessage,
+          msg:
+            | TranslateChunkRequestMessage
+            | HealthCheckRequestMessage
+            | InstantScreenRequestMessage
+            | AutoSweepChunkRequestMessage,
           sender: { tab?: { windowId?: number } },
           sendResponse: (
-            resp: TranslateChunkResponseMessage | HealthCheckResponseMessage | InstantScreenResponseMessage
+            resp:
+              | TranslateChunkResponseMessage
+              | HealthCheckResponseMessage
+              | InstantScreenResponseMessage
+              | AutoSweepChunkResponseMessage
           ) => void
         ) => boolean | void
       ) => void;
@@ -203,6 +214,44 @@ async function handleInstantScreen(
   }
 }
 
+async function handleAutoSweepChunk(msg: AutoSweepChunkRequestMessage): Promise<AutoSweepChunkResponseMessage> {
+  const base = msg.apiBaseUrl.replace(/\/+$/, '');
+  if (!isAllowedLocalApi(base)) {
+    return { ok: false, error: 'Sadece yerel 127.0.0.1 / localhost API adreslerine izin verilir.' };
+  }
+  try {
+    const resp = await fetch(`${base}/api/v1/browser/translate-overlay`, {
+      method: 'POST',
+      headers: {
+        'Content-Type': 'application/json',
+        'X-Wbtoon-Client': 'browser-extension-autosweep',
+      },
+      body: JSON.stringify({
+        pageUrl: msg.pageUrl,
+        imageUrls: msg.imageUrls,
+        seriesTitle: msg.seriesTitle,
+        sourceLang: msg.sourceLang,
+        targetLang: msg.targetLang,
+        profile: 'LiveSpeed',
+      }),
+    });
+    if (!resp.ok) {
+      let detail = `HTTP ${resp.status}`;
+      try {
+        const errBody = (await resp.json()) as { error?: string; message?: string };
+        detail = errBody.error || errBody.message || detail;
+      } catch {
+        // ignore
+      }
+      return { ok: false, error: detail };
+    }
+    const strips = (await resp.json()) as StripOverlayPayload[];
+    return { ok: true, strips };
+  } catch (err) {
+    return { ok: false, error: err instanceof Error ? err.message : 'Oto-hızlı çeviri başarısız.' };
+  }
+}
+
 if (typeof chrome !== 'undefined' && chrome.runtime?.onMessage) {
   chrome.runtime.onMessage.addListener((msg, sender, sendResponse) => {
     if (msg.type === 'WBTOON_CHECK_HEALTH') {
@@ -215,6 +264,10 @@ if (typeof chrome !== 'undefined' && chrome.runtime?.onMessage) {
     }
     if (msg.type === 'WBTOON_INSTANT_SCREEN') {
       void handleInstantScreen(msg, sender?.tab?.windowId).then(sendResponse);
+      return true;
+    }
+    if (msg.type === 'WBTOON_AUTO_SWEEP_CHUNK') {
+      void handleAutoSweepChunk(msg).then(sendResponse);
       return true;
     }
     return false;

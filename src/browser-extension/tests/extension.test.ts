@@ -1,6 +1,7 @@
 import { describe, expect, it, vi } from 'vitest';
 import { checkSafetyGate, rankVisibleStrips } from '../../packages/universal-capture/src/index';
 import {
+  applyStripOverlaysInPlace,
   applyTranslatedStripsInPlace,
   clearInstantScreenOverlay,
   renderInstantScreenOverlay,
@@ -73,6 +74,7 @@ describe('Wbtoon Manifest V3 Browser Extension', () => {
 
   it('mounts isolated Shadow DOM floating dock and fires action callbacks', () => {
     document.body.innerHTML = '';
+    const onAutoSweep = vi.fn();
     const onInstantScreen = vi.fn();
     const onTranslate = vi.fn();
     const onToggleMode = vi.fn();
@@ -89,17 +91,19 @@ describe('Wbtoon Manifest V3 Browser Extension', () => {
         showingTranslated: true,
         chapterId: 'ch-350',
       },
-      { onInstantScreen, onTranslate, onToggleMode, onClearOverlay, onOpenLibrary }
+      { onAutoSweep, onInstantScreen, onTranslate, onToggleMode, onClearOverlay, onOpenLibrary }
     );
 
     expect(host.shadowRoot).toBeTruthy();
     const shadow = host.shadowRoot!;
+    (shadow.querySelector('[data-action="autosweep"]') as HTMLButtonElement).click();
     (shadow.querySelector('[data-action="instant"]') as HTMLButtonElement).click();
     (shadow.querySelector('[data-action="translate"]') as HTMLButtonElement).click();
     (shadow.querySelector('[data-action="toggle"]') as HTMLButtonElement).click();
     (shadow.querySelector('[data-action="clear"]') as HTMLButtonElement).click();
     (shadow.querySelector('[data-action="library"]') as HTMLButtonElement).click();
 
+    expect(onAutoSweep).toHaveBeenCalledTimes(1);
     expect(onInstantScreen).toHaveBeenCalledTimes(1);
     expect(onTranslate).toHaveBeenCalledTimes(1);
     expect(onToggleMode).toHaveBeenCalledTimes(1);
@@ -136,6 +140,45 @@ describe('Wbtoon Manifest V3 Browser Extension', () => {
 
     clearInstantScreenOverlay(document);
     expect(document.querySelector('.wbtoon-instant-patch')).toBeNull();
+  });
+
+  it('mounts percentage-positioned Auto-Sweep strip overlays on <img> and clears them cleanly', () => {
+    document.body.innerHTML = `
+      <main>
+        <img id="s1" src="https://cdn.example.com/ch1/01.webp" />
+      </main>
+    `;
+
+    const applied = applyStripOverlaysInPlace(document, [
+      {
+        originalUrl: 'https://cdn.example.com/ch1/01.webp',
+        width: 800,
+        height: 2000,
+        cacheHit: false,
+        layers: [
+          {
+            blockId: 'b1',
+            bbox: [100, 200, 240, 120],
+            sourceText: 'STOP RIGHT THERE!',
+            translatedText: 'Orada dur!',
+            fontSize: 20,
+            textColorHex: '#111111',
+            strokeColorHex: '#FFFFFF',
+          },
+        ],
+      },
+    ]);
+
+    expect(applied).toBe(1);
+    const wrap = document.querySelector('.wbtoon-img-overlay-wrap') as HTMLDivElement;
+    expect(wrap).toBeTruthy();
+    const patch = wrap.querySelector('.wbtoon-instant-patch') as HTMLDivElement;
+    expect(patch).toBeTruthy();
+    expect(patch.textContent).toBe('ORADA DUR!');
+    expect(patch.style.left).toContain('%');
+
+    clearInstantScreenOverlay(document);
+    expect(document.querySelector('.wbtoon-strip-overlay-box')).toBeNull();
   });
 
   it('ranks comic strips via shared universal-capture engine', () => {

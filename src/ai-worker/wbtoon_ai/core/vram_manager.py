@@ -5,18 +5,32 @@ from __future__ import annotations
 import gc
 import subprocess
 import threading
+import time
 from collections.abc import Callable, Iterator
 from contextlib import contextmanager
 from typing import Any, TypeVar
 
 T = TypeVar("T")
 
+_VRAM_CACHE_LOCK = threading.Lock()
+_VRAM_CACHE_VAL = 0.0
+_VRAM_CACHE_TS = 0.0
+_VRAM_CACHE_TTL_SEC = 5.0
 
-def get_vram_used_mb(timeout_sec: float = 2.0) -> float:
+
+def get_vram_used_mb(timeout_sec: float = 2.0, use_cache: bool = False) -> float:
     """Query current GPU VRAM usage in MiB via ``nvidia-smi``.
 
+    When ``use_cache=True``, caches the reading for 5 seconds to avoid repeated
+    ``nvidia-smi`` subprocess overhead on hot endpoints.
     Returns ``0.0`` safely when no NVIDIA GPU or ``nvidia-smi`` is available.
     """
+    global _VRAM_CACHE_VAL, _VRAM_CACHE_TS
+    if use_cache:
+        now = time.monotonic()
+        with _VRAM_CACHE_LOCK:
+            if _VRAM_CACHE_TS > 0.0 and (now - _VRAM_CACHE_TS) < _VRAM_CACHE_TTL_SEC:
+                return _VRAM_CACHE_VAL
     try:
         proc = subprocess.run(
             [
@@ -29,12 +43,13 @@ def get_vram_used_mb(timeout_sec: float = 2.0) -> float:
             timeout=timeout_sec,
             check=False,
         )
-        if proc.returncode != 0:
-            return 0.0
-        first_line = proc.stdout.strip().splitlines()[0]
-        return float(first_line.strip())
+        val = 0.0 if proc.returncode != 0 else float(proc.stdout.strip().splitlines()[0].strip())
     except (OSError, IndexError, ValueError, subprocess.SubprocessError):
-        return 0.0
+        val = 0.0
+    with _VRAM_CACHE_LOCK:
+        _VRAM_CACHE_VAL = val
+        _VRAM_CACHE_TS = time.monotonic()
+    return val
 
 
 class VramBudgetManager:

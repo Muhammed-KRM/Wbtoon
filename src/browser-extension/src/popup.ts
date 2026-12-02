@@ -73,6 +73,7 @@ async function ensureContentScriptAndSend(tabId: number, msg: ContentCommandMess
 
 async function initPopup(): Promise<void> {
   const statusBox = $<HTMLDivElement>('statusBox');
+  const autoSweepBtn = $<HTMLButtonElement>('autoSweepBtn');
   const instantBtn = $<HTMLButtonElement>('instantBtn');
   const translateBtn = $<HTMLButtonElement>('translateBtn');
   const toggleBtn = $<HTMLButtonElement>('toggleBtn');
@@ -94,6 +95,26 @@ async function initPopup(): Promise<void> {
     const settings = readFormSettings();
     chrome.storage.local.set({ apiBaseUrl: settings.apiBaseUrl });
     checkApiHealth(settings.apiBaseUrl);
+  });
+
+  autoSweepBtn.addEventListener('click', async () => {
+    const tab = await getActiveTab();
+    if (!tab?.id) {
+      statusBox.textContent = 'Aktif tarayıcı sekmesi bulunamadı.';
+      return;
+    }
+    const settings = readFormSettings();
+    chrome.storage.local.set(settings);
+    autoSweepBtn.disabled = true;
+    statusBox.textContent = '⚡ Oto-Hızlı Mod: Sayfanın tamamı yukarıdan aşağıya çevriliyor...';
+
+    const resp = await ensureContentScriptAndSend(tab.id, {
+      type: 'WBTOON_AUTO_SWEEP_CMD',
+      settings,
+    });
+    autoSweepBtn.disabled = false;
+    statusBox.textContent =
+      resp?.message || 'Sayfaya enjekte edilemedi (chrome:// veya korumalı sistem sayfası olabilir).';
   });
 
   instantBtn.addEventListener('click', async () => {

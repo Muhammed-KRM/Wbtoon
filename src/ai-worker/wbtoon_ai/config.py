@@ -125,8 +125,11 @@ class WorkerConfig(BaseModel):
         )
         max_h_raw = os.environ.get("MAX_SEGMENT_HEIGHT")
         port_raw = os.environ.get("WBTOON_AI_PORT") or os.environ.get("PORT")
+        low_vram_raw = os.environ.get("WBTOON_LOW_VRAM_MODE")
+        if low_vram_raw is None:
+            low_vram_raw = os.environ.get("LOW_VRAM_MODE")
         return cls(
-            low_vram_mode=_parse_bool(os.environ.get("LOW_VRAM_MODE"), True),
+            low_vram_mode=_parse_bool(low_vram_raw, True),
             max_segment_height=int(max_h_raw) if max_h_raw else 3200,
             models_cache_dir=cache_dir,
             port=int(port_raw) if port_raw else 5305,

@@ -1,5 +1,6 @@
 import { checkSafetyGate, rankVisibleStrips } from '../../packages/universal-capture/src/index';
 import {
+  applyStripOverlaysInPlace,
   applyTranslatedStripsInPlace,
   clearInstantScreenOverlay,
   renderInstantScreenOverlay,
@@ -9,6 +10,8 @@ import {
   upsertFloatingDock,
 } from './overlay';
 import {
+  AutoSweepChunkRequestMessage,
+  AutoSweepChunkResponseMessage,
   ContentCommandMessage,
   ContentStatusResponse,
   DEFAULT_EXTENSION_SETTINGS,
@@ -67,7 +70,7 @@ function inferSeriesAndChapterFromPage(): { seriesTitle: string; chapterNumber: 
 }
 
 function sendBackgroundMessage<TRes>(
-  payload: TranslateChunkRequestMessage | InstantScreenRequestMessage
+  payload: TranslateChunkRequestMessage | InstantScreenRequestMessage | AutoSweepChunkRequestMessage
 ): Promise<TRes> {
   return new Promise((resolve, reject) => {
     chrome.runtime.sendMessage(payload, (resp) => {
@@ -93,6 +96,7 @@ function renderDock(): void {
       errorText: runtimeState.errorText,
     },
     {
+      onAutoSweep: () => void runAutoSweepTranslation(),
       onInstantScreen: () => void runInstantScreenTranslation(),
       onTranslate: () => void runInPlaceTranslation(),
       onToggleMode: () => toggleDisplayMode(),
@@ -109,6 +113,97 @@ function renderDock(): void {
       },
     }
   );
+}
+
+export async function runAutoSweepTranslation(
+  overrideSettings?: Partial<ExtensionSettings>
+): Promise<ContentStatusResponse> {
+  if (runtimeState.state === 'translating') return snapshotStatus();
+  if (overrideSettings) {
+    runtimeState.settings = { ...runtimeState.settings, ...overrideSettings };
+  }
+
+  const safety = checkSafetyGate(document);
+  if (safety.blocked) {
+    runtimeState.state = 'blocked';
+    runtimeState.errorText = safety.detail || 'Güvenlik doğrulama kapısı algılandı.';
+    runtimeState.message = 'Önce doğrulamayı tamamla, sonra tekrar dene.';
+    renderDock();
+    return snapshotStatus();
+  }
+
+  const ranked = rankVisibleStrips(document);
+  const comicStrips = ranked.filter((s) => s.isComicPage);
+  const targets = comicStrips.length > 0 ? comicStrips : ranked;
+  const imageUrls = targets.map((s) => s.src);
+  if (imageUrls.length === 0) {
+    runtimeState.state = 'error';
+    runtimeState.errorText = 'Bu sayfada çevrilebilir çizgi roman şeridi bulunamadı.';
+    runtimeState.message = 'Bölüm sayfasına girdikten sonra tekrar dene.';
+    renderDock();
+    return snapshotStatus();
+  }
+
+  const inferred = inferSeriesAndChapterFromPage();
+  const seriesTitle = runtimeState.settings.seriesTitle.trim() || inferred.seriesTitle;
+
+  runtimeState.state = 'translating';
+  runtimeState.totalPages = imageUrls.length;
+  runtimeState.translatedPages = 0;
+  runtimeState.showingTranslated = true;
+  runtimeState.errorText = null;
+  runtimeState.message = `⚡ Oto-Hızlı Mod: ${imageUrls.length} sayfa yukarıdan aşağıya taranıyor...`;
+  renderDock();
+
+  // Fast micro-chunks: first 2 strips for instant top-of-page reading, then 3 strips each.
+  const chunks: string[][] = [];
+  if (imageUrls.length <= 2) {
+    chunks.push(imageUrls);
+  } else {
+    chunks.push(imageUrls.slice(0, 2));
+    for (let i = 2; i < imageUrls.length; i += 3) {
+      chunks.push(imageUrls.slice(i, i + 3));
+    }
+  }
+
+  try {
+    for (let i = 0; i < chunks.length; i++) {
+      const resp = await sendBackgroundMessage<AutoSweepChunkResponseMessage>({
+        type: 'WBTOON_AUTO_SWEEP_CHUNK',
+        apiBaseUrl: runtimeState.settings.apiBaseUrl,
+        pageUrl: location.href,
+        imageUrls: chunks[i],
+        seriesTitle,
+        sourceLang: runtimeState.settings.sourceLang,
+        targetLang: runtimeState.settings.targetLang,
+      });
+
+      if (!resp.ok || !resp.strips) {
+        if (i === 0) throw new Error(resp.error || 'Oto-hızlı çeviri hatası.');
+        runtimeState.errorText = `Paket #${i + 1} atlandı: ${resp.error || 'Hata'}`;
+        renderDock();
+        continue;
+      }
+
+      applyStripOverlaysInPlace(document, resp.strips, runtimeState.showingTranslated);
+      runtimeState.hasInstantOverlay = true;
+      runtimeState.translatedPages += resp.strips.length;
+      runtimeState.message =
+        runtimeState.translatedPages < runtimeState.totalPages
+          ? `⚡ Oto-Hızlı: ${runtimeState.translatedPages} / ${runtimeState.totalPages} sayfa hazır (aşağı kaydırabilirsin)...`
+          : `⚡ Tamamlandı! ${runtimeState.translatedPages} / ${runtimeState.totalPages} sayfa anında çevrildi.`;
+      renderDock();
+    }
+    runtimeState.state = 'ready';
+    renderDock();
+  } catch (err) {
+    runtimeState.state = 'error';
+    runtimeState.errorText = err instanceof Error ? err.message : 'Oto-hızlı çeviri başarısız.';
+    runtimeState.message = 'Yerel Wbtoon API (127.0.0.1:5301) çalışıyor mu kontrol et.';
+    renderDock();
+  }
+
+  return snapshotStatus();
 }
 
 export async function runInstantScreenTranslation(
@@ -322,6 +417,10 @@ if (typeof window !== 'undefined' && typeof chrome !== 'undefined' && chrome.run
       renderDock();
       sendResponse(snapshotStatus());
       return false;
+    }
+    if (msg.type === 'WBTOON_AUTO_SWEEP_CMD') {
+      void runAutoSweepTranslation(msg.settings).then((status) => sendResponse(status));
+      return true;
     }
     if (msg.type === 'WBTOON_INSTANT_SCREEN_CMD') {
       void runInstantScreenTranslation(msg.settings).then((status) => sendResponse(status));

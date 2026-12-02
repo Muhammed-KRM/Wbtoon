@@ -67,6 +67,24 @@ public sealed class BrowserController(
         }
     }
 
+    [HttpPost("translate-overlay")]
+    public async Task<ActionResult<IReadOnlyList<StripOverlayResultDto>>> TranslateRemoteOverlays(
+        [FromBody] TranslateRemoteImagesRequestDto request,
+        CancellationToken ct = default)
+    {
+        if (request?.ImageUrls is null || request.ImageUrls.Count == 0)
+            return BadRequest(new { error = "At least one image URL is required." });
+
+        try
+        {
+            return Ok(await browserProxy.TranslateRemoteOverlaysAsync(ResolveUserId(), request, null, ct));
+        }
+        catch (UnauthorizedAccessException ex)
+        {
+            return StatusCode(StatusCodes.Status403Forbidden, new { error = ex.Message });
+        }
+    }
+
     [HttpPost("session")]
     public async Task<ActionResult<BrowserSessionStateDto>> OpenSession(
         [FromBody] BrowserSessionOpenRequestDto request,

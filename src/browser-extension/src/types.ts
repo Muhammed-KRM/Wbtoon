@@ -59,6 +59,30 @@ export interface InstantScreenResponseMessage {
   error?: string;
 }
 
+export interface AutoSweepChunkRequestMessage {
+  type: 'WBTOON_AUTO_SWEEP_CHUNK';
+  apiBaseUrl: string;
+  pageUrl: string;
+  imageUrls: string[];
+  seriesTitle: string;
+  sourceLang: string;
+  targetLang: string;
+}
+
+export interface StripOverlayPayload {
+  originalUrl: string;
+  width: number;
+  height: number;
+  cacheHit: boolean;
+  layers: LiveOverlayLayerDto[];
+}
+
+export interface AutoSweepChunkResponseMessage {
+  ok: boolean;
+  strips?: StripOverlayPayload[];
+  error?: string;
+}
+
 export interface TranslatedStripPayload {
   originalUrl: string;
   translatedDataUrl: string | null;
@@ -86,7 +110,13 @@ export interface HealthCheckResponseMessage {
 }
 
 export interface ContentCommandMessage {
-  type: 'WBTOON_START_TRANSLATE' | 'WBTOON_INSTANT_SCREEN_CMD' | 'WBTOON_CLEAR_OVERLAY' | 'WBTOON_TOGGLE_MODE' | 'WBTOON_GET_STATUS';
+  type:
+    | 'WBTOON_START_TRANSLATE'
+    | 'WBTOON_AUTO_SWEEP_CMD'
+    | 'WBTOON_INSTANT_SCREEN_CMD'
+    | 'WBTOON_CLEAR_OVERLAY'
+    | 'WBTOON_TOGGLE_MODE'
+    | 'WBTOON_GET_STATUS';
   settings?: Partial<ExtensionSettings>;
 }
 

@@ -34,6 +34,13 @@ public sealed record TranslateRemoteImagesRequestDto(
     bool AppendToChapter = false,
     int PageIndexOffset = 0);
 
+public sealed record StripOverlayResultDto(
+    string OriginalUrl,
+    int Width,
+    int Height,
+    bool CacheHit,
+    IReadOnlyList<WorkerTextLayerDto> Layers);
+
 public interface IBrowserProxyService
 {
     Task<BrowserInspectResponseDto> InspectPageAsync(
@@ -52,4 +59,11 @@ public interface IBrowserProxyService
         TranslateRemoteImagesRequestDto request,
         Guid? traceId = null,
         CancellationToken ct = default);
+
+    Task<IReadOnlyList<StripOverlayResultDto>> TranslateRemoteOverlaysAsync(
+        Guid userId,
+        TranslateRemoteImagesRequestDto request,
+        Guid? traceId = null,
+        CancellationToken ct = default) =>
+        Task.FromResult<IReadOnlyList<StripOverlayResultDto>>([]);
 }

@@ -70,7 +70,7 @@ def create_app(
             "loaded_stages": orch.vram_manager.loaded_stages,
             "low_vram_mode": orch.config.low_vram_mode,
             "use_cuda": orch.config.use_cuda,
-            "vram_used_mb": get_vram_used_mb(),
+            "vram_used_mb": get_vram_used_mb(use_cache=True),
         }
 
     @fastapi_app.post("/v1/analyze", response_model=AnalyzeResponse)

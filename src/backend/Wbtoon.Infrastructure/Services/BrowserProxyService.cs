@@ -222,6 +222,39 @@ public sealed partial class BrowserProxyService(
         }
     }
 
+    public async Task<IReadOnlyList<StripOverlayResultDto>> TranslateRemoteOverlaysAsync(
+        Guid userId, TranslateRemoteImagesRequestDto request, Guid? traceId = null, CancellationToken ct = default)
+    {
+        if (request.ImageUrls is null || request.ImageUrls.Count == 0)
+            throw new ArgumentException("At least one image URL is required.", nameof(request));
+
+        var urls = request.ImageUrls.Take(10).ToList();
+        var downloaded = new (byte[] Bytes, string ContentType)[urls.Count];
+        using (var dlGate = new SemaphoreSlim(6, 6))
+        {
+            await Task.WhenAll(urls.Select(async (url, idx) =>
+            {
+                await dlGate.WaitAsync(ct);
+                try { downloaded[idx] = await FetchRemoteImageAsync(url, request.PageUrl, ct); }
+                finally { dlGate.Release(); }
+            }));
+        }
+
+        var results = new StripOverlayResultDto[urls.Count];
+        for (var i = 0; i < urls.Count; i++)
+        {
+            var b64 = Convert.ToBase64String(downloaded[i].Bytes);
+            var live = await translationService.TranslateLiveScreenAsync(
+                userId,
+                new LiveScreenTranslateRequestDto(b64, request.SourceLang, request.TargetLang, request.SeriesTitle),
+                traceId,
+                ct);
+            results[i] = new StripOverlayResultDto(urls[i], live.Width, live.Height, live.CacheHit, live.Layers);
+        }
+
+        return results;
+    }
+
     private HttpClient CreateBrowserClient()
     {
         var client = httpClientFactory.CreateClient("WbtoonBrowserProxy");

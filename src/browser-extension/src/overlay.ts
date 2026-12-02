@@ -1,6 +1,7 @@
-import type { LiveOverlayLayerDto, TranslatedStripPayload } from './types';
+import type { LiveOverlayLayerDto, StripOverlayPayload, TranslatedStripPayload } from './types';
 
 export interface DockHandlers {
+  onAutoSweep: () => void;
   onInstantScreen: () => void;
   onTranslate: () => void;
   onToggleMode: () => void;
@@ -188,6 +189,94 @@ export function renderInstantScreenOverlay(
 
 export function clearInstantScreenOverlay(doc: Document): void {
   doc.getElementById(INSTANT_LAYER_ID)?.remove();
+  for (const el of Array.from(doc.querySelectorAll('.wbtoon-strip-overlay-box'))) {
+    el.remove();
+  }
+}
+
+/**
+ * Mounts percentage-positioned CSS speech-bubble overlays directly onto each <img> strip
+ * so Auto-Sweep translates the entire chapter top-to-bottom before the user even scrolls down.
+ */
+export function applyStripOverlaysInPlace(
+  doc: Document,
+  strips: StripOverlayPayload[],
+  showTranslated = true
+): number {
+  const byUrl = new Map<string, StripOverlayPayload>();
+  for (const s of strips) {
+    byUrl.set(s.originalUrl, s);
+  }
+  let appliedStrips = 0;
+  const imgs = Array.from(doc.querySelectorAll('img'));
+
+  for (const img of imgs) {
+    const key =
+      img.getAttribute('data-wbtoon-original-src') ||
+      img.currentSrc ||
+      img.getAttribute('src') ||
+      img.getAttribute('data-src') ||
+      '';
+    const match = byUrl.get(key);
+    if (!match || !match.width || !match.height) continue;
+
+    let wrap = img.parentElement as HTMLElement | null;
+    if (!wrap || !wrap.classList.contains('wbtoon-img-overlay-wrap')) {
+      const created = doc.createElement('div');
+      created.className = 'wbtoon-img-overlay-wrap';
+      created.style.cssText = 'position:relative;display:block;width:100%;line-height:0;';
+      img.parentNode?.insertBefore(created, img);
+      created.appendChild(img);
+      wrap = created;
+    }
+
+    wrap.querySelector('.wbtoon-strip-overlay-box')?.remove();
+    const box = doc.createElement('div');
+    box.className = 'wbtoon-strip-overlay-box';
+    box.style.cssText = `position:absolute;inset:0;pointer-events:none;z-index:20;display:${showTranslated ? 'block' : 'none'};`;
+
+    for (const layer of match.layers) {
+      if (!layer.bbox || layer.bbox.length < 4 || !layer.translatedText?.trim()) continue;
+      const [bx, by, bw, bh] = layer.bbox;
+      const padX = Math.max(6, Math.round(bw * 0.08));
+      const padY = Math.max(5, Math.round(bh * 0.08));
+      const leftPct = Math.max(0, ((bx - padX) / match.width) * 100);
+      const topPct = Math.max(0, ((by - padY) / match.height) * 100);
+      const widthPct = Math.min(100 - leftPct, ((bw + padX * 2) / match.width) * 100);
+      const heightPct = Math.min(100 - topPct, ((bh + padY * 2) / match.height) * 100);
+
+      const patch = doc.createElement('div');
+      patch.className = 'wbtoon-instant-patch';
+      patch.style.cssText = [
+        'position:absolute',
+        `left:${leftPct.toFixed(3)}%`,
+        `top:${topPct.toFixed(3)}%`,
+        `width:${widthPct.toFixed(3)}%`,
+        `min-height:${heightPct.toFixed(3)}%`,
+        `background:${layer.strokeColorHex || '#FFFFFF'}`,
+        `color:${layer.textColorHex || '#111111'}`,
+        'border-radius:14px',
+        'padding:4px 6px',
+        'box-sizing:border-box',
+        'display:flex',
+        'align-items:center',
+        'justify-content:center',
+        'text-align:center',
+        'font-family:"Comic Sans MS","Balsamiq Sans","Segoe UI",sans-serif',
+        'font-weight:800',
+        'font-size:clamp(11px, 1.35vw, 22px)',
+        'line-height:1.15',
+        'overflow-wrap:break-word',
+        'pointer-events:none',
+      ].join(';');
+      patch.textContent = toTurkishUpper(layer.translatedText.trim());
+      box.appendChild(patch);
+    }
+
+    wrap.appendChild(box);
+    appliedStrips++;
+  }
+  return appliedStrips;
 }
 
 export function setFloatingDockVisible(doc: Document, visible: boolean): void {
@@ -287,8 +376,9 @@ export function upsertFloatingDock(doc: Document, state: DockState, handlers: Do
         <div class="status" data-role="status"></div>
         <div class="err" data-role="error" style="display:none"></div>
         <div class="row">
-          <button type="button" class="primary" data-action="instant">⚡ EKRANI ÇEVİR (Alt+T)</button>
-          <button type="button" data-action="translate">TAM BÖLÜM</button>
+          <button type="button" class="primary" data-action="autosweep">⚡ OTO-HIZLI TÜM SAYFA</button>
+          <button type="button" data-action="instant">EKRAN (Alt+T)</button>
+          <button type="button" data-action="translate">STÜDYO</button>
           <button type="button" data-action="toggle" style="display:none">ORİJİNAL ↔ TÜRKÇE</button>
           <button type="button" data-action="clear" style="display:none">TEMİZLE</button>
           <button type="button" data-action="library" style="display:none">KÜTÜPHANE</button>
@@ -296,6 +386,7 @@ export function upsertFloatingDock(doc: Document, state: DockState, handlers: Do
       </div>
     `;
 
+    shadow.querySelector('[data-action="autosweep"]')?.addEventListener('click', () => handlers.onAutoSweep());
     shadow.querySelector('[data-action="instant"]')?.addEventListener('click', () => handlers.onInstantScreen());
     shadow.querySelector('[data-action="translate"]')?.addEventListener('click', () => handlers.onTranslate());
     shadow.querySelector('[data-action="toggle"]')?.addEventListener('click', () => handlers.onToggleMode());
@@ -309,6 +400,7 @@ export function upsertFloatingDock(doc: Document, state: DockState, handlers: Do
   const badge = shadow.querySelector('[data-role="badge"]') as HTMLElement | null;
   const statusEl = shadow.querySelector('[data-role="status"]') as HTMLElement | null;
   const errEl = shadow.querySelector('[data-role="error"]') as HTMLElement | null;
+  const sweepBtn = shadow.querySelector('[data-action="autosweep"]') as HTMLButtonElement | null;
   const instantBtn = shadow.querySelector('[data-action="instant"]') as HTMLButtonElement | null;
   const trBtn = shadow.querySelector('[data-action="translate"]') as HTMLButtonElement | null;
   const toggleBtn = shadow.querySelector('[data-action="toggle"]') as HTMLButtonElement | null;
@@ -319,7 +411,7 @@ export function upsertFloatingDock(doc: Document, state: DockState, handlers: Do
     badge.textContent = state.translating
       ? 'ÇEVRİLİYOR'
       : state.hasInstantOverlay
-        ? 'ANLIK'
+        ? 'OTO-HIZLI'
         : state.hasTranslated
           ? state.showingTranslated
             ? 'TÜRKÇE'
@@ -336,9 +428,12 @@ export function upsertFloatingDock(doc: Document, state: DockState, handlers: Do
       errEl.textContent = '';
     }
   }
+  if (sweepBtn) {
+    sweepBtn.disabled = state.translating;
+    sweepBtn.textContent = state.translating ? 'ÇEVRİLİYOR...' : '⚡ OTO-HIZLI TÜM SAYFA';
+  }
   if (instantBtn) {
     instantBtn.disabled = state.translating;
-    instantBtn.textContent = state.translating ? 'ÇEVRİLİYOR...' : '⚡ EKRANI ÇEVİR (Alt+T)';
   }
   if (trBtn) {
     trBtn.disabled = state.translating;
