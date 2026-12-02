@@ -48,9 +48,15 @@ public sealed class GlobalExceptionMiddleware(
 
             context.Response.StatusCode = (int)HttpStatusCode.InternalServerError;
             context.Response.ContentType = "application/json";
+            var readableError = ex switch
+            {
+                TaskCanceledException or TimeoutException => "İşlem zaman aşımına uğradı. Lütfen tekrar deneyin.",
+                InvalidOperationException or HttpRequestException => ex.Message,
+                _ => "Islem sirasinda beklenmeyen bir hata olustu."
+            };
             var payload = JsonSerializer.Serialize(new
             {
-                error = "Islem sirasinda beklenmeyen bir hata olustu.",
+                error = readableError,
                 traceId = traceId.ToString("N")
             });
             await context.Response.WriteAsync(payload);

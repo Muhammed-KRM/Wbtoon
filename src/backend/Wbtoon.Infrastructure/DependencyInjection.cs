@@ -41,6 +41,10 @@ public static class DependencyInjection
         {
             client.Timeout = TimeSpan.FromMinutes(10);
         });
+        services.AddHttpClient("UnifiedLlm", client =>
+        {
+            client.Timeout = TimeSpan.FromMinutes(5);
+        });
 
         services.AddSingleton<BoundedDiagnosticTracer>();
         services.AddSingleton<IDiagnosticTracer>(sp => sp.GetRequiredService<BoundedDiagnosticTracer>());

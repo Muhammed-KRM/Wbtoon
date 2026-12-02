@@ -19,8 +19,15 @@ STAGE_NAME = "ocr"
 
 
 def _create_rapidocr_recognizer(use_cuda: bool = True) -> RapidOCR:
-    """Create a RapidOCR instance configured for text recognition."""
-    return RapidOCR(cls_use_cuda=use_cuda, rec_use_cuda=use_cuda, det_use_cuda=use_cuda)
+    """Create a lightweight RapidOCR recognizer (rec-only on GPU, avoiding duplicate det VRAM)."""
+    return RapidOCR(
+        use_det=False,
+        use_cls=False,
+        use_rec=True,
+        det_use_cuda=False,
+        cls_use_cuda=False,
+        rec_use_cuda=use_cuda,
+    )
 
 
 def _clean_ocr_text(raw: str) -> str:
@@ -206,26 +213,76 @@ class OcrRouter:
             STAGE_NAME,
             loader=lambda: self._engine_factory(model_id),
         ) as engine:
-            for region in regions:
-                x, y, w, h = region.bbox
-                pad_x = max(6, int(w * 0.05))
-                pad_y = max(6, int(h * 0.12))
-                x0 = max(0, x - pad_x)
-                y0 = max(0, y - pad_y)
-                x1 = min(img_w, x + w + pad_x)
-                y1 = min(img_h, y + h + pad_y)
-                crop_bgr = bgr_image[y0:y1, x0:x1]
+            text_rec = getattr(engine, "text_rec", None)
+            use_batched_rec = callable(text_rec) and all(
+                len(r.line_bboxes) > 0 or r.line_count <= 1 for r in regions
+            )
 
-                text, conf = _extract_crop_text(engine, crop_bgr, line_count=region.line_count)
-                lang = _infer_language(text, lang_hint)
-                recognized.append(
-                    region.model_copy(
-                        update={
-                            "text": text,
-                            "confidence": conf,
-                            "lang": lang,
-                        }
+            if use_batched_rec:
+                crops: list[np.ndarray] = []
+                region_slices: list[tuple[int, int]] = []
+                for region in regions:
+                    line_boxes = region.line_bboxes if region.line_bboxes else [region.bbox]
+                    start_idx = len(crops)
+                    for lx, ly, lw, lh in line_boxes:
+                        pad_x = max(4, int(lw * 0.05))
+                        pad_y = max(4, int(lh * 0.10))
+                        x0 = max(0, lx - pad_x)
+                        y0 = max(0, ly - pad_y)
+                        x1 = min(img_w, lx + lw + pad_x)
+                        y1 = min(img_h, ly + lh + pad_y)
+                        if x1 > x0 and y1 > y0:
+                            crops.append(bgr_image[y0:y1, x0:x1])
+                    region_slices.append((start_idx, len(crops)))
+
+                rec_outputs: list[tuple[str, float]] = []
+                if crops:
+                    raw_out, _ = text_rec(crops)
+                    if raw_out:
+                        for item in raw_out:
+                            if len(item) >= 2:
+                                rec_outputs.append((_clean_ocr_text(str(item[0])), float(item[1])))
+                            else:
+                                rec_outputs.append(("", 0.0))
+
+                for region, (s_idx, e_idx) in zip(regions, region_slices, strict=True):
+                    slice_res = [
+                        (t, c)
+                        for (t, c) in rec_outputs[s_idx:e_idx]
+                        if t
+                    ]
+                    if slice_res:
+                        text = _clean_ocr_text(" ".join(t for t, _ in slice_res))
+                        conf = round(max(0.0, min(1.0, sum(c for _, c in slice_res) / len(slice_res))), 4)
+                    else:
+                        text, conf = "", 0.0
+                    lang = _infer_language(text, lang_hint)
+                    recognized.append(
+                        region.model_copy(
+                            update={"text": text, "confidence": conf, "lang": lang}
+                        )
                     )
-                )
+            else:
+                for region in regions:
+                    x, y, w, h = region.bbox
+                    pad_x = max(6, int(w * 0.05))
+                    pad_y = max(6, int(h * 0.12))
+                    x0 = max(0, x - pad_x)
+                    y0 = max(0, y - pad_y)
+                    x1 = min(img_w, x + w + pad_x)
+                    y1 = min(img_h, y + h + pad_y)
+                    crop_bgr = bgr_image[y0:y1, x0:x1]
+
+                    text, conf = _extract_crop_text(engine, crop_bgr, line_count=region.line_count)
+                    lang = _infer_language(text, lang_hint)
+                    recognized.append(
+                        region.model_copy(
+                            update={
+                                "text": text,
+                                "confidence": conf,
+                                "lang": lang,
+                            }
+                        )
+                    )
 
         return _sort_reading_order(recognized)

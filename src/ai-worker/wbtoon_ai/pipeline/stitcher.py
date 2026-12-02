@@ -98,20 +98,33 @@ class SmartStitcher:
             meta.append((orig_w, orig_h, scale))
         return normalized, meta
 
-    @trace_step(service_name="Wbtoon.AiWorker")
-    def smart_split(
-        self,
-        stitched: np.ndarray,
-        trace: TraceCollector | None = None,
-    ) -> list[int]:
-        """Compute cut Y coordinates near ``max_segment_height`` avoiding text/bubbles."""
-        total_h = stitched.shape[0]
+    @staticmethod
+    def _compute_row_std_array(strips: Sequence[np.ndarray]) -> np.ndarray:
+        """Compute per-row horizontal luminance std strip-by-strip without full vstack."""
+        parts: list[np.ndarray] = []
+        for img in strips:
+            sub = img[:, ::4] if img.shape[1] >= 16 else img
+            gray = cv2.cvtColor(sub, cv2.COLOR_BGR2GRAY).astype(np.float32)
+            parts.append(np.std(gray, axis=1))
+        return np.concatenate(parts) if len(parts) > 1 else parts[0]
+
+    def _split_from_row_std(self, row_std: np.ndarray) -> list[int]:
+        """Compute gutter-safe Y cut coordinates from a 1D per-row std vector."""
+        total_h = int(row_std.shape[0])
         if total_h <= self.max_segment_height:
             return [0, total_h]
 
-        gray = cv2.cvtColor(stitched, cv2.COLOR_BGR2GRAY).astype(np.float32)
-        row_std = np.std(gray, axis=1)
         active = row_std > self.gutter_std_threshold
+
+        # Hairline seam patching (inspired by COMIC-TRANS): ignore isolated 1-3px
+        # horizontal stitch seams surrounded by quiet gutters.
+        if total_h > 6:
+            seam_kernel = np.ones((3, 1), dtype=np.uint8)
+            active = cv2.morphologyEx(
+                active.astype(np.uint8).reshape(-1, 1),
+                cv2.MORPH_OPEN,
+                seam_kernel,
+            ).reshape(-1).astype(bool)
 
         # Bridge narrow intra-bubble gaps (e.g. space between stacked text lines)
         # so cuts only land in genuine multi-row horizontal gutters.
@@ -149,6 +162,21 @@ class SmartStitcher:
         if cuts[-1] != total_h:
             cuts.append(total_h)
         return cuts
+
+    @trace_step(service_name="Wbtoon.AiWorker")
+    def smart_split(
+        self,
+        stitched: np.ndarray | Sequence[np.ndarray],
+        trace: TraceCollector | None = None,
+    ) -> list[int]:
+        """Compute cut Y coordinates near ``max_segment_height`` avoiding text/bubbles."""
+        strips = [stitched] if isinstance(stitched, np.ndarray) else list(stitched)
+        total_h = sum(int(s.shape[0]) for s in strips)
+        if total_h <= self.max_segment_height:
+            return [0, total_h]
+
+        row_std = self._compute_row_std_array(strips)
+        return self._split_from_row_std(row_std)
 
     def _pick_best_gutter_cut(
         self,
@@ -216,16 +244,16 @@ class SmartStitcher:
             )
             y_cursor += h
 
-        stitched = np.vstack(normalized)
-        cuts = self.smart_split(stitched, trace=trace)
+        # Zero-copy virtual stitching: compute 1D row_std per strip without allocating
+        # a monolithic multi-gigabyte np.vstack canvas, then extract only segment slices.
+        cuts = self.smart_split(normalized, trace=trace)
 
         segment_images: list[np.ndarray] = []
         segments: list[StitchedSegment] = []
         all_slices: list[SliceMapEntry] = []
 
         for seg_idx, (seg_y0, seg_y1) in enumerate(itertools.pairwise(cuts)):
-            seg_img = np.ascontiguousarray(stitched[seg_y0:seg_y1])
-            segment_images.append(seg_img)
+            seg_parts: list[np.ndarray] = []
             seg_slices: list[SliceMapEntry] = []
 
             for span in page_spans:
@@ -233,10 +261,14 @@ class SmartStitcher:
                 ov_end = min(seg_y1, span.global_y_end)
                 if ov_start >= ov_end:
                     continue
-                src_y0 = round((ov_start - span.global_y_start) / span.scale_factor)
+                local_y0 = ov_start - span.global_y_start
+                local_y1 = ov_end - span.global_y_start
+                seg_parts.append(normalized[span.page_index][local_y0:local_y1])
+
+                src_y0 = round(local_y0 / span.scale_factor)
                 src_y1 = min(
                     span.original_height,
-                    round((ov_end - span.global_y_start) / span.scale_factor),
+                    round(local_y1 / span.scale_factor),
                 )
                 entry = SliceMapEntry(
                     segment_index=seg_idx,
@@ -251,6 +283,13 @@ class SmartStitcher:
                 )
                 seg_slices.append(entry)
                 all_slices.append(entry)
+
+            seg_img = (
+                np.ascontiguousarray(seg_parts[0])
+                if len(seg_parts) == 1
+                else np.vstack(seg_parts)
+            )
+            segment_images.append(seg_img)
 
             segments.append(
                 StitchedSegment(

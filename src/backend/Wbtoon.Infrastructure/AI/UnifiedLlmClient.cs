@@ -15,6 +15,8 @@ public sealed partial class UnifiedLlmClient(
     IHttpClientFactory httpClientFactory,
     IDiagnosticTracer tracer) : ILlmTranslationClient
 {
+    private const int MaxBlocksPerChunk = 35;
+    private const int MaxConcurrentChunks = 3;
     private static readonly JsonSerializerOptions JsonOptions = new(JsonSerializerDefaults.Web);
 
     [GeneratedRegex(@"<(think|thought)>[\s\S]*?</\1>", RegexOptions.IgnoreCase | RegexOptions.Compiled)]
@@ -34,13 +36,106 @@ public sealed partial class UnifiedLlmClient(
 
         try
         {
-            var result = await ExecuteWithProviderAsync(
-                traceId, runtime.Provider, runtime.ModelId, runtime.BaseUrl, runtime.ApiKey,
-                runtime.Temperature, runtime.MaxTokens, request, usedFallback: false, ct);
+            var result = request.Blocks.Count > MaxBlocksPerChunk
+                ? await ExecuteChunkedAsync(traceId, runtime, request, ct)
+                : await ExecuteSingleWithFallbackAsync(traceId, runtime, request, ct);
 
             sw.Stop();
             RecordTranslationStep(traceId, request, result, (int)sw.ElapsedMilliseconds, result.FinishReason == "length" ? "Truncated" : "Success");
             return result;
+        }
+        finally
+        {
+            if (request.TraceId == Guid.Empty)
+                tracer.CompleteTrace(traceId, "Completed", sw.ElapsedMilliseconds);
+        }
+    }
+
+    private async Task<LlmTranslationResult> ExecuteChunkedAsync(
+        Guid traceId, ResolvedStageRuntime runtime, LlmTranslationRequest request, CancellationToken ct)
+    {
+        var allBlocks = request.Blocks;
+        var chunkRequests = new List<LlmTranslationRequest>();
+        for (var offset = 0; offset < allBlocks.Count; offset += MaxBlocksPerChunk)
+        {
+            var slice = allBlocks.Skip(offset).Take(MaxBlocksPerChunk).ToList();
+            var contextBuilder = new StringBuilder();
+            if (!string.IsNullOrWhiteSpace(request.SeriesContext))
+                contextBuilder.AppendLine(request.SeriesContext.Trim());
+
+            // Rolling context carry: include previous 3 source dialogue lines (read-only)
+            // so character names, tone, and speaker continuity stay consistent across chunks.
+            if (offset > 0)
+            {
+                var prevTail = allBlocks.Skip(Math.Max(0, offset - 3)).Take(3).Select(b => b.SourceText);
+                contextBuilder.AppendLine("Previous scene context (DO NOT translate, context only):");
+                foreach (var line in prevTail)
+                    contextBuilder.AppendLine($"  - {line}");
+            }
+
+            chunkRequests.Add(request with
+            {
+                TraceId = traceId,
+                Blocks = slice,
+                SeriesContext = contextBuilder.Length > 0 ? contextBuilder.ToString().Trim() : request.SeriesContext
+            });
+        }
+
+        var chunkResults = new LlmTranslationResult[chunkRequests.Count];
+        using (var gate = new SemaphoreSlim(MaxConcurrentChunks, MaxConcurrentChunks))
+        {
+            var tasks = chunkRequests.Select(async (chunkReq, idx) =>
+            {
+                await gate.WaitAsync(ct);
+                try
+                {
+                    chunkResults[idx] = await ExecuteSingleWithFallbackAsync(traceId, runtime, chunkReq, ct);
+                }
+                finally
+                {
+                    gate.Release();
+                }
+            });
+            await Task.WhenAll(tasks);
+        }
+
+        var mergedBlocks = new List<TranslatedDialogueBlock>(allBlocks.Count);
+        var mergedCandidates = new Dictionary<string, GlossaryCandidateDto>(StringComparer.OrdinalIgnoreCase);
+        var totalIn = 0;
+        var totalOut = 0;
+        var totalLatency = 0;
+        var usedFallback = false;
+        var retried = false;
+
+        foreach (var cr in chunkResults)
+        {
+            mergedBlocks.AddRange(cr.Blocks);
+            totalIn += cr.TokensIn;
+            totalOut += cr.TokensOut;
+            totalLatency = Math.Max(totalLatency, cr.LatencyMs);
+            usedFallback |= cr.UsedFallbackProvider;
+            retried |= cr.RetriedWithoutOptionalParams;
+            if (cr.GlossaryCandidates is not null)
+            {
+                foreach (var c in cr.GlossaryCandidates)
+                    mergedCandidates.TryAdd(c.SourceTerm, c);
+            }
+        }
+
+        var first = chunkResults[0];
+        return new LlmTranslationResult(
+            mergedBlocks, first.ProviderUsed, first.ModelUsed, usedFallback, retried,
+            totalIn, totalOut, totalLatency, "stop", mergedCandidates.Values.ToList());
+    }
+
+    private async Task<LlmTranslationResult> ExecuteSingleWithFallbackAsync(
+        Guid traceId, ResolvedStageRuntime runtime, LlmTranslationRequest request, CancellationToken ct)
+    {
+        try
+        {
+            return await ExecuteWithProviderAsync(
+                traceId, runtime.Provider, runtime.ModelId, runtime.BaseUrl, runtime.ApiKey,
+                runtime.Temperature, runtime.MaxTokens, request, usedFallback: false, ct);
         }
         catch (Exception primaryEx) when (
             runtime.AllowFallbackToSecondaryProvider &&
@@ -52,18 +147,9 @@ public sealed partial class UnifiedLlmClient(
                 traceId, "Wbtoon.Infrastructure", nameof(UnifiedLlmClient), nameof(TranslateBatchAsync), primaryEx,
                 new { primaryProvider = runtime.Provider, secondaryProvider = runtime.SecondaryProvider }));
 
-            var fallbackResult = await ExecuteWithProviderAsync(
+            return await ExecuteWithProviderAsync(
                 traceId, runtime.SecondaryProvider!, runtime.SecondaryModelId!, runtime.SecondaryBaseUrl!, runtime.SecondaryApiKey,
                 runtime.Temperature, runtime.MaxTokens, request, usedFallback: true, ct);
-
-            sw.Stop();
-            RecordTranslationStep(traceId, request, fallbackResult, (int)sw.ElapsedMilliseconds, "FallbackSuccess");
-            return fallbackResult;
-        }
-        finally
-        {
-            if (request.TraceId == Guid.Empty)
-                tracer.CompleteTrace(traceId, "Completed", sw.ElapsedMilliseconds);
         }
     }
 
@@ -89,7 +175,7 @@ public sealed partial class UnifiedLlmClient(
     {
         var endpointUrl = $"{baseUrl.TrimEnd('/')}/chat/completions";
         var effectiveTemp = temperature ?? GetDefaultTemperature(request.Stage);
-        var effectiveMaxTokens = maxTokens ?? 4096;
+        var effectiveMaxTokens = maxTokens ?? Math.Clamp(request.Blocks.Count * 160, 4096, 8192);
         var (systemPrompt, userPrompt) = BuildPrompts(request);
 
         var attempt0 = await SendChatCompletionAsync(
@@ -242,7 +328,9 @@ public sealed partial class UnifiedLlmClient(
                 var id = item.TryGetProperty("id", out var idEl) ? idEl.GetString() : null;
                 var text = item.TryGetProperty("translatedText", out var ttEl)
                     ? ttEl.GetString()
-                    : (item.TryGetProperty("text", out var tEl) ? tEl.GetString() : null);
+                    : (item.TryGetProperty("tr", out var trEl)
+                        ? trEl.GetString()
+                        : (item.TryGetProperty("text", out var tEl) ? tEl.GetString() : null));
 
                 if (string.IsNullOrWhiteSpace(id) || text is null)
                     continue;

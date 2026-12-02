@@ -339,11 +339,18 @@ public sealed class PageTranslationService : IPageTranslationService
             if (!string.IsNullOrWhiteSpace(imgBase64))
             {
                 var translatedBytes = DecodeBase64Image(imgBase64);
+                var isWebp = translatedBytes.Length >= 12 &&
+                    translatedBytes[0] == (byte)'R' && translatedBytes[1] == (byte)'I' &&
+                    translatedBytes[2] == (byte)'F' && translatedBytes[3] == (byte)'F' &&
+                    translatedBytes[8] == (byte)'W' && translatedBytes[9] == (byte)'E' &&
+                    translatedBytes[10] == (byte)'B' && translatedBytes[11] == (byte)'P';
+                var outExt = isWebp ? ".webp" : ".png";
+                var outMime = isWebp ? "image/webp" : "image/png";
                 await using var translatedStream = new MemoryStream(translatedBytes, writable: false);
-                var translatedKey = $"series/{seriesInfo.SeriesId:N}/ch-{chapterNumber}/{jobId:N}/translated_{page.PageIndex}.png";
+                var translatedKey = $"series/{seriesInfo.SeriesId:N}/ch-{chapterNumber}/{jobId:N}/translated_{page.PageIndex}{outExt}";
                 savedTranslatedKey = _storageRouter is not null
-                    ? await _storageRouter.SaveAsync(seriesInfo.StorageTarget, seriesInfo.StorageFolderRef, translatedKey, translatedStream, "image/png", ct)
-                    : await _storage.SaveAsync(translatedKey, translatedStream, "image/png", ct);
+                    ? await _storageRouter.SaveAsync(seriesInfo.StorageTarget, seriesInfo.StorageFolderRef, translatedKey, translatedStream, outMime, ct)
+                    : await _storage.SaveAsync(translatedKey, translatedStream, outMime, ct);
             }
 
             var sliceMeta = sliceMap.FirstOrDefault(s => s.SourcePageIndex == page.PageIndex);

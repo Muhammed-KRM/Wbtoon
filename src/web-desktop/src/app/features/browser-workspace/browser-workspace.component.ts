@@ -45,8 +45,14 @@ interface ClassifiedBrowserImage extends BrowserImageCandidateDto {
             <button type="button" class="wb-btn-secondary" (click)="returnFromTranslatedReader()">
               <i class="ri-arrow-left-line"></i> Tarayıcıya Kaldığın Yerden Dön
             </button>
-            <span class="wb-tag live">ÇEVİRİ TAMAMLANDI • AŞAĞIDA OKU</span>
-            <span class="wb-tag">{{ trRes.pages.length }} sayfa çevrildi</span>
+            @if (streamingTotalPages() > trRes.pages.length) {
+              <span class="wb-tag accent">
+                <i class="ri-loader-4-line"></i> CANLI AKIŞ • {{ trRes.pages.length }} / {{ streamingTotalPages() }} sayfa hazır (kalanlar arkadan ekleniyor…)
+              </span>
+            } @else {
+              <span class="wb-tag live">ÇEVİRİ TAMAMLANDI • AŞAĞIDA OKU</span>
+              <span class="wb-tag">{{ trRes.pages.length }} sayfa çevrildi</span>
+            }
           </div>
           <div class="nav-controls">
             <a [routerLink]="['/reader', trRes.chapterId]" class="wb-btn-primary">
@@ -55,6 +61,12 @@ interface ClassifiedBrowserImage extends BrowserImageCandidateDto {
             <a routerLink="/library" class="wb-btn-secondary">Kütüphane</a>
           </div>
         </div>
+        @if (translateError()) {
+          <div class="wb-banner error" role="alert" style="margin-bottom: 0.6rem">
+            <i class="ri-error-warning-line"></i>
+            <strong> Kısmi Akış Uyarısı:</strong> {{ translateError() }}
+          </div>
+        }
         <app-webtoon-viewer [pages]="trRes.pages" [chapterId]="trRes.chapterId" />
       } @else {
         <!-- EMBEDDED BROWSER ADDRESS BAR -->
@@ -437,6 +449,8 @@ export class BrowserWorkspaceComponent implements OnInit, OnDestroy {
   private readonly signalr = inject(SignalrService);
   readonly activeJobId = signal<string | null>(null);
   readonly jobTotalPages = signal(0);
+  readonly streamingTotalPages = signal(0);
+  private streamRunCounter = 0;
   private readonly jobStartedAtMs = signal(0);
   private readonly nowTickMs = signal(Date.now());
   private readonly estimatedTotalSec = signal(0);
@@ -638,6 +652,8 @@ export class BrowserWorkspaceComponent implements OnInit, OnDestroy {
   }
 
   returnFromTranslatedReader(): void {
+    this.streamRunCounter++;
+    this.streamingTotalPages.set(0);
     this.translatedResult.set(null);
     if (this.isNativeDesktop() && this.renderMode() === 'webview2' && this.viewTab() === 'page' && this.isRouteActive) {
       void this.desktopBridge.setVisibility(true);
@@ -1081,25 +1097,66 @@ export class BrowserWorkspaceComponent implements OnInit, OnDestroy {
       void this.desktopBridge.setVisibility(false);
     }
     this.translateError.set(null);
-    this.translatingProgress.set(
-      `${urls.length} çizgi roman sayfası indiriliyor, OCR & Türkçe çeviri yapılıyor... Tamamlanınca okuyucu otomatik açılacak.`
-    );
     this.busy.set(true);
+    const runId = ++this.streamRunCounter;
+    this.streamingTotalPages.set(urls.length);
+
+    // Progressive Streaming: for chapters with > 4 strips, translate the first 3 strips first
+    // so the Reader opens in ~6-9 seconds, then stream remaining strips in chunks of 5.
+    const chunks: string[][] = [];
+    if (urls.length <= 4) {
+      chunks.push(urls);
+    } else {
+      chunks.push(urls.slice(0, 3));
+      for (let i = 3; i < urls.length; i += 5) {
+        chunks.push(urls.slice(i, i + 5));
+      }
+    }
+
     try {
-      const jobId = await this.beginJobTracking(urls.length);
-      const res = await firstValueFrom(
-        this.apiClient.translateRemoteImages({
-          jobId,
-          pageUrl: this.finalUrl() || this.targetUrl,
-          imageUrls: urls,
-          seriesTitle: this.seriesTitle,
-          chapterNumber: this.startChapter,
-          sourceLang: this.sourceLang,
-          targetLang: 'tr',
-          profile: 'StudioQuality',
-        })
-      );
-      this.translatedResult.set(res);
+      let pageOffset = 0;
+      for (let cIdx = 0; cIdx < chunks.length; cIdx++) {
+        if (this.streamRunCounter !== runId) break;
+        const chunkUrls = chunks[cIdx];
+        if (cIdx === 0) {
+          this.translatingProgress.set(
+            chunks.length > 1
+              ? `Hızlı başlangıç: İlk ${chunkUrls.length} sayfa çevriliyor (toplam ${urls.length})... Hazır olunca okuyucu hemen açılacak.`
+              : `${urls.length} çizgi roman sayfası indiriliyor, OCR & Türkçe çeviri yapılıyor... Tamamlanınca okuyucu otomatik açılacak.`
+          );
+        }
+        const jobId = await this.beginJobTracking(chunkUrls.length);
+        const res = await firstValueFrom(
+          this.apiClient.translateRemoteImages({
+            jobId,
+            pageUrl: this.finalUrl() || this.targetUrl,
+            imageUrls: chunkUrls,
+            seriesTitle: this.seriesTitle,
+            chapterNumber: this.startChapter,
+            sourceLang: this.sourceLang,
+            targetLang: 'tr',
+            profile: 'StudioQuality',
+          })
+        );
+        if (this.streamRunCounter !== runId) break;
+
+        const reindexedPages = res.pages.map((p, idx) => ({
+          ...p,
+          pageIndex: pageOffset + idx,
+        }));
+        pageOffset += reindexedPages.length;
+
+        if (cIdx === 0) {
+          this.translatedResult.set({ ...res, pages: reindexedPages });
+          this.translatingProgress.set(null);
+          this.endJobTracking();
+        } else {
+          this.translatedResult.update((curr) =>
+            curr ? { ...curr, pages: [...curr.pages, ...reindexedPages] } : { ...res, pages: reindexedPages }
+          );
+          this.endJobTracking();
+        }
+      }
     } catch (err: unknown) {
       const msg = this.extractReadableError(err, 'Görseller çevrilemedi.');
       this.translateError.set(msg);

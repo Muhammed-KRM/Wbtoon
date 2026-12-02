@@ -63,6 +63,7 @@ class TextBlock(BaseModel):
     font_size_hint: float | None = Field(default=None, ge=1.0)
     segment_index: int = Field(default=0, ge=0)
     line_count: int = Field(default=1, ge=1)
+    line_bboxes: list[tuple[int, int, int, int]] = Field(default_factory=list)
     style: TextStyleAttributes = Field(default_factory=TextStyleAttributes)
 
 

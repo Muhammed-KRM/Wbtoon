@@ -235,14 +235,23 @@ def _merge_bubble_lines(
 
     merged: list[TextBlock] = []
     for new_idx, grp in enumerate(groups.values()):
-        if len(grp) == 1:
-            merged.append(grp[0].model_copy(update={"id": f"seg{segment_index}_tb{new_idx}"}))
+        sorted_grp = sorted(grp, key=lambda b: (b.bbox[1], b.bbox[0]))
+        if len(sorted_grp) == 1:
+            single = sorted_grp[0]
+            merged.append(
+                single.model_copy(
+                    update={
+                        "id": f"seg{segment_index}_tb{new_idx}",
+                        "line_bboxes": [single.bbox],
+                    }
+                )
+            )
             continue
 
-        x0 = min(b.bbox[0] for b in grp)
-        y0 = min(b.bbox[1] for b in grp)
-        x1 = max(b.bbox[0] + b.bbox[2] for b in grp)
-        y1 = max(b.bbox[1] + b.bbox[3] for b in grp)
+        x0 = min(b.bbox[0] for b in sorted_grp)
+        y0 = min(b.bbox[1] for b in sorted_grp)
+        x1 = max(b.bbox[0] + b.bbox[2] for b in sorted_grp)
+        y1 = max(b.bbox[1] + b.bbox[3] for b in sorted_grp)
         union_bbox = (x0, y0, max(1, x1 - x0), max(1, y1 - y0))
         pts = [
             Point2D(x=float(x0), y=float(y0)),
@@ -255,7 +264,7 @@ def _merge_bubble_lines(
             bbox=union_bbox,
             solid_variance_threshold=solid_variance_threshold,
         )
-        avg_hint = round(sum(b.font_size_hint for b in grp) / len(grp), 1)
+        avg_hint = round(sum(b.font_size_hint for b in sorted_grp) / len(sorted_grp), 1)
         merged.append(
             TextBlock(
                 id=f"seg{segment_index}_tb{new_idx}",
@@ -267,7 +276,8 @@ def _merge_bubble_lines(
                 bg_variance=bg_var,
                 font_size_hint=avg_hint,
                 segment_index=segment_index,
-                line_count=len(grp),
+                line_count=len(sorted_grp),
+                line_bboxes=[b.bbox for b in sorted_grp],
             )
         )
     return merged
@@ -346,6 +356,7 @@ class TextDetector:
                     bg_variance=bg_var,
                     font_size_hint=max(8.0, round(h * 0.75, 1)),
                     segment_index=segment_index,
+                    line_bboxes=[bbox],
                 )
             )
         return _merge_bubble_lines(

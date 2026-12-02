@@ -158,11 +158,29 @@ public sealed partial class BrowserProxyService(
 
         try
         {
-            var inputs = new List<UploadedPageInput>();
             var urls = request.ImageUrls.Take(35).ToList();
-            for (var i = 0; i < urls.Count; i++)
+            var downloaded = new (byte[] Bytes, string ContentType)[urls.Count];
+            using (var gate = new SemaphoreSlim(8, 8))
             {
-                var (bytes, contentType) = await FetchRemoteImageAsync(urls[i], request.PageUrl, ct);
+                var tasks = urls.Select(async (url, idx) =>
+                {
+                    await gate.WaitAsync(ct);
+                    try
+                    {
+                        downloaded[idx] = await FetchRemoteImageAsync(url, request.PageUrl, ct);
+                    }
+                    finally
+                    {
+                        gate.Release();
+                    }
+                });
+                await Task.WhenAll(tasks);
+            }
+
+            var inputs = new List<UploadedPageInput>(urls.Count);
+            for (var i = 0; i < downloaded.Length; i++)
+            {
+                var (bytes, contentType) = downloaded[i];
                 var ms = new MemoryStream(bytes, writable: false);
                 streams.Add(ms);
                 var ext = contentType.Contains("jpeg", StringComparison.OrdinalIgnoreCase) ? ".jpg"
