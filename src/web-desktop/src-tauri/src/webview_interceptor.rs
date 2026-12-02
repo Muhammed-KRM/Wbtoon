@@ -7,6 +7,10 @@ pub struct SafetyCheckResult {
     pub detail: String,
 }
 
+fn default_is_comic_page() -> bool {
+    true
+}
+
 #[derive(Debug, Clone, Serialize, Deserialize, PartialEq)]
 #[serde(rename_all = "camelCase")]
 pub struct RankedStrip {
@@ -18,6 +22,10 @@ pub struct RankedStrip {
     pub width: i64,
     pub height: i64,
     pub tag_name: String,
+    #[serde(default = "default_is_comic_page")]
+    pub is_comic_page: bool,
+    #[serde(default)]
+    pub classification_reason: Option<String>,
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize, PartialEq)]

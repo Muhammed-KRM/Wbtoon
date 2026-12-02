@@ -9,6 +9,8 @@ export interface TauriCaptureStrip {
   width: number;
   height: number;
   tagName: string;
+  isComicPage?: boolean;
+  classificationReason?: string | null;
 }
 
 export interface TauriCaptureBridgePayload {

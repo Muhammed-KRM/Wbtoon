@@ -71,4 +71,31 @@ describe('DOM visual Y-coordinate ranker & safety guard', () => {
     expect(snapshot.type).toBe('safety_blocked');
     expect(snapshot.strips).toBeUndefined();
   });
+
+  it('auto-classifies real chapter pages separately from link-wrapped covers and wide banners', () => {
+    const reader = document.getElementById('reader')!;
+    attachComicImage(reader, 'https://cdn.example/ch10/01.webp', 100, 800, 1400);
+    attachComicImage(reader, 'https://cdn.example/ch10/02.webp', 1500, 800, 1400);
+    attachComicImage(reader, 'https://cdn.example/ch10/03.webp', 2900, 800, 1400);
+
+    // Link-wrapped recommended cover card
+    const coverLink = document.createElement('a');
+    coverLink.href = 'https://example.com/series/other-comic';
+    reader.appendChild(coverLink);
+    attachComicImage(coverLink, 'https://cdn.example/series/other-thumb.jpg', 4500, 240, 340);
+
+    // Wide horizontal promo strip
+    attachComicImage(reader, 'https://cdn.example/join-community.jpg', 4900, 900, 180);
+
+    const ranked = rankVisibleStrips(document, undefined, 0, 0);
+    const comicPages = ranked.filter((r) => r.isComicPage);
+    const nonPages = ranked.filter((r) => !r.isComicPage);
+
+    expect(comicPages.map((r) => r.src)).toEqual([
+      'https://cdn.example/ch10/01.webp',
+      'https://cdn.example/ch10/02.webp',
+      'https://cdn.example/ch10/03.webp',
+    ]);
+    expect(nonPages.length).toBe(2);
+  });
 });

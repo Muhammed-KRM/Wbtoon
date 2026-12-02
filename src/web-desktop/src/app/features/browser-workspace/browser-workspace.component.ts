@@ -1,18 +1,20 @@
 import { CommonModule } from '@angular/common';
+import { HttpErrorResponse } from '@angular/common/http';
 import {
   Component,
   ElementRef,
   OnDestroy,
   OnInit,
   ViewChild,
+  computed,
   inject,
   signal,
 } from '@angular/core';
 import { FormsModule } from '@angular/forms';
 import { DomSanitizer, SafeHtml } from '@angular/platform-browser';
-import { ActivatedRoute, RouterLink } from '@angular/router';
+import { ActivatedRoute, NavigationEnd, Router, RouterLink } from '@angular/router';
 import { HubConnection, HubConnectionBuilder } from '@microsoft/signalr';
-import { firstValueFrom } from 'rxjs';
+import { Subscription, filter, firstValueFrom } from 'rxjs';
 import {
   BrowserImageCandidateDto,
   BrowserLinkCandidateDto,
@@ -25,6 +27,11 @@ import { DesktopBridgeService, TauriCaptureBridgePayload } from '../../core/serv
 import { GlossaryQueueService } from '../../core/services/glossary-queue.service';
 import { WebtoonViewerComponent } from '../reader/webtoon-viewer.component';
 
+interface ClassifiedBrowserImage extends BrowserImageCandidateDto {
+  isComicPage: boolean;
+  classificationReason: string;
+}
+
 @Component({
   selector: 'app-browser-workspace',
   standalone: true,
@@ -35,12 +42,17 @@ import { WebtoonViewerComponent } from '../reader/webtoon-viewer.component';
         <div class="wb-pane-header">
           <div class="nav-controls">
             <button type="button" class="wb-btn-secondary" (click)="returnFromTranslatedReader()">
-              <i class="ri-arrow-left-line"></i> Tarayıcıya Dön
+              <i class="ri-arrow-left-line"></i> Tarayıcıya Kaldığın Yerden Dön
             </button>
-            <span class="wb-tag live">{{ trRes.status }}</span>
+            <span class="wb-tag live">ÇEVİRİ TAMAMLANDI • AŞAĞIDA OKU</span>
             <span class="wb-tag">{{ trRes.pages.length }} sayfa çevrildi</span>
           </div>
-          <a routerLink="/library" class="wb-btn-secondary">Kütüphaneyi Aç →</a>
+          <div class="nav-controls">
+            <a [routerLink]="['/reader', trRes.chapterId]" class="wb-btn-primary">
+              <i class="ri-book-open-line"></i> Tam Okuyucuda Aç →
+            </a>
+            <a routerLink="/library" class="wb-btn-secondary">Kütüphane</a>
+          </div>
         </div>
         <app-webtoon-viewer [pages]="trRes.pages" [chapterId]="trRes.chapterId" />
       } @else {
@@ -103,6 +115,23 @@ import { WebtoonViewerComponent } from '../reader/webtoon-viewer.component';
             </a>
           </div>
 
+          @if (translatingProgress()) {
+            <div class="wb-banner" role="status" style="margin-bottom: 0.7rem; border-color: var(--wb-accent-10);">
+              <i class="ri-loader-4-line"></i>
+              <strong> Çeviri İşleniyor:</strong> {{ translatingProgress() }}
+            </div>
+          }
+
+          @if (translateError()) {
+            <div class="wb-banner error" role="alert" style="margin-bottom: 0.7rem">
+              <i class="ri-error-warning-line"></i>
+              <strong> Çeviri Hatası:</strong> {{ translateError() }}
+              <button type="button" class="wb-btn-secondary" style="margin-left: 0.6rem" (click)="translateError.set(null)">
+                Kapat
+              </button>
+            </div>
+          }
+
           @if (showRangeAndAdvanced()) {
             <div class="meta-row">
               <label class="wb-field"><span>Seri Adı</span><input type="text" [(ngModel)]="seriesTitle" /></label>
@@ -141,7 +170,7 @@ import { WebtoonViewerComponent } from '../reader/webtoon-viewer.component';
             </button>
             <button type="button" class="wb-task-tab" [class.active]="viewTab() === 'strips'" (click)="switchViewportTab('strips')">
               <i class="ri-image-2-line"></i>
-              <span>02 // GÖRSEL YAKALAYICI ({{ detectedImages().length }})</span>
+              <span>02 // GÖRSEL YAKALAYICI ({{ comicPageCount() }} sayfa / {{ detectedImages().length }} toplam)</span>
             </button>
             <button type="button" class="wb-task-tab" [class.active]="viewTab() === 'tabshare'" (click)="switchViewportTab('tabshare')">
               <i class="ri-tv-2-line"></i>
@@ -198,12 +227,12 @@ import { WebtoonViewerComponent } from '../reader/webtoon-viewer.component';
                     </button>
                   }
                   @if (renderMode() === 'webview2' && isNativeDesktop()) {
-                    <button type="button" class="wb-btn-secondary" (click)="captureFromNativeWebView(false)" [disabled]="busy()">
-                      <i class="ri-image-add-line"></i> WebView2 Şeritlerini Tara ({{ detectedImages().length }})
+                    <button type="button" class="wb-btn-secondary" (click)="captureFromNativeWebView(false, true)" [disabled]="busy()">
+                      <i class="ri-image-add-line"></i> WebView2 Şeritlerini Tara ({{ comicPageCount() }})
                     </button>
                   } @else if (renderMode() === 'cdp' && sessionId()) {
                     <button type="button" class="wb-btn-secondary" (click)="refreshDomStrips()" [disabled]="busy()">
-                      <i class="ri-image-add-line"></i> Şeritleri Tara ({{ detectedImages().length }})
+                      <i class="ri-image-add-line"></i> Şeritleri Tara ({{ comicPageCount() }})
                     </button>
                   }
                 </div>
@@ -256,7 +285,7 @@ import { WebtoonViewerComponent } from '../reader/webtoon-viewer.component';
 
           @if (viewTab() === 'strips') {
             <div style="padding-top: 0.85rem">
-              <div class="nav-controls">
+              <div class="nav-controls" style="margin-bottom: 0.65rem">
                 <button
                   type="button"
                   class="wb-btn-primary"
@@ -264,11 +293,20 @@ import { WebtoonViewerComponent } from '../reader/webtoon-viewer.component';
                   (click)="translateSelectedImages()"
                 >
                   <i class="ri-translate-2"></i>
-                  {{ busy() ? 'İndirilip Çevriliyor...' : 'Seçili Görselleri Türkçeye Çevir (' + selectedImageUrls().length + ')' }}
+                  {{ busy() ? 'İndirilip Çevriliyor...' : 'Seçili Sayfaları Türkçeye Çevir & Oku (' + selectedImageUrls().length + ')' }}
+                </button>
+                <button type="button" class="wb-btn-secondary" (click)="selectOnlyComicPages()">
+                  <i class="ri-magic-line"></i> Sadece Sayfaları Seç ({{ comicPageCount() }})
                 </button>
                 <button type="button" class="wb-btn-secondary" (click)="selectAllImages()">Tümünü Seç / Kaldır</button>
+                @if (otherImageCount() > 0) {
+                  <button type="button" class="wb-btn-secondary" (click)="showNonComicImages.set(!showNonComicImages())">
+                    <i class="ri-filter-3-line"></i>
+                    {{ showNonComicImages() ? 'Kapak/Reklamları Gizle' : 'Diğer Görselleri Göster (' + otherImageCount() + ')' }}
+                  </button>
+                }
                 @if (renderMode() === 'webview2' && isNativeDesktop()) {
-                  <button type="button" class="wb-btn-secondary" (click)="captureFromNativeWebView(false)" [disabled]="busy()">
+                  <button type="button" class="wb-btn-secondary" (click)="captureFromNativeWebView(false, false)" [disabled]="busy()">
                     <i class="ri-refresh-line"></i> WebView2'den Yeniden Tara
                   </button>
                 } @else if (renderMode() === 'cdp' && sessionId()) {
@@ -278,7 +316,7 @@ import { WebtoonViewerComponent } from '../reader/webtoon-viewer.component';
                 }
               </div>
               <div class="wb-strip-preview-grid">
-                @for (img of detectedImages(); track img.url) {
+                @for (img of visibleStripImages(); track img.url) {
                   <button
                     type="button"
                     class="wb-strip-card"
@@ -286,10 +324,15 @@ import { WebtoonViewerComponent } from '../reader/webtoon-viewer.component';
                     (click)="toggleImage(img.url)"
                   >
                     <img [src]="apiClient.buildBrowserImageProxyUrl(img.url, finalUrl())" [alt]="img.alt ?? 'Sayfa'" loading="lazy" />
-                    <small>#{{ img.index + 1 }} • {{ img.alt || 'Panel' }}</small>
+                    <small>
+                      <span class="wb-tag" [class.live]="img.isComicPage" style="padding: 1px 5px; font-size: 0.65rem">
+                        {{ img.isComicPage ? 'SAYFA' : 'DİĞER' }}
+                      </span>
+                      #{{ img.index + 1 }} • {{ img.classificationReason }}
+                    </small>
                   </button>
                 } @empty {
-                  <p class="wb-sub">Bu sayfada henüz yakalanabilir görsel bulunmadı. Önce yukarıdan bir webtoon bölüm URL'sine git, sayfayı kaydırıp "Şeritleri Tara"ya bas veya Sekme 03 ile canlı yansıt.</p>
+                  <p class="wb-sub">Bu sayfada henüz yakalanabilir çizgi roman sayfası bulunmadı. Önce Sekme 01'den bir bölüm sayfası açıp "WebView2 Şeritlerini Tara"ya bas veya Sekme 03 ile canlı yansıt.</p>
                 }
               </div>
             </div>
@@ -343,6 +386,7 @@ export class BrowserWorkspaceComponent implements OnInit, OnDestroy {
   private readonly queueService = inject(GlossaryQueueService);
   private readonly sanitizer = inject(DomSanitizer);
   private readonly route = inject(ActivatedRoute);
+  private readonly router = inject(Router);
 
   @ViewChild('shareVideo') shareVideoRef?: ElementRef<HTMLVideoElement>;
   @ViewChild('liveBrowserCanvas') liveCanvasRef?: ElementRef<HTMLCanvasElement>;
@@ -356,6 +400,7 @@ export class BrowserWorkspaceComponent implements OnInit, OnDestroy {
 
   readonly isNativeDesktop = signal(this.desktopBridge.isTauriDesktop());
   readonly showRangeAndAdvanced = signal(false);
+  readonly showNonComicImages = signal(false);
   readonly viewTab = signal<'page' | 'strips' | 'tabshare'>('page');
   readonly renderMode = signal<'webview2' | 'cdp' | 'proxy'>(
     this.desktopBridge.isTauriDesktop() ? 'webview2' : 'cdp'
@@ -366,15 +411,26 @@ export class BrowserWorkspaceComponent implements OnInit, OnDestroy {
   readonly finalUrl = signal('https://www.google.com');
   readonly busy = signal(false);
   readonly safetyAlert = signal<string | null>(null);
+  readonly translateError = signal<string | null>(null);
+  readonly translatingProgress = signal<string | null>(null);
   readonly statusMessage = signal('Tarayıcı hazırlanıyor...');
   readonly queueItems = signal<DownloadQueueItemDto[]>([]);
-  readonly detectedImages = signal<BrowserImageCandidateDto[]>([]);
+  readonly detectedImages = signal<ClassifiedBrowserImage[]>([]);
   readonly detectedLinks = signal<BrowserLinkCandidateDto[]>([]);
   readonly safeSrcDoc = signal<SafeHtml>('');
   readonly selectedImageUrls = signal<string[]>([]);
   readonly translatedResult = signal<TranslatePagesResponseDto | null>(null);
   readonly shareActive = signal(false);
   readonly capturedFiles = signal<File[]>([]);
+
+  readonly comicPageCount = computed(() => this.detectedImages().filter((i) => i.isComicPage).length);
+  readonly otherImageCount = computed(() => this.detectedImages().filter((i) => !i.isComicPage).length);
+  readonly visibleStripImages = computed(() => {
+    const all = this.detectedImages();
+    if (this.showNonComicImages()) return all;
+    const onlyPages = all.filter((i) => i.isComicPage);
+    return onlyPages.length > 0 ? onlyPages : all;
+  });
 
   private navHistory: string[] = [];
   private navIdx = -1;
@@ -387,6 +443,8 @@ export class BrowserWorkspaceComponent implements OnInit, OnDestroy {
   private hostResizeObserver: ResizeObserver | null = null;
   private unlistenNavigated: (() => void) | null = null;
   private unlistenCaptured: (() => void) | null = null;
+  private routerSub: Subscription | null = null;
+  private isRouteActive = true;
 
   private readonly windowGeometryListener = () => {
     void this.syncNativeWebViewBounds();
@@ -405,6 +463,25 @@ export class BrowserWorkspaceComponent implements OnInit, OnDestroy {
       window.addEventListener('resize', this.windowGeometryListener);
       window.addEventListener('scroll', this.windowGeometryListener, true);
     }
+
+    // Hide (do NOT close!) native WebView2 when switching to another sidebar tab, and restore when returning
+    this.routerSub = this.router.events
+      .pipe(filter((e): e is NavigationEnd => e instanceof NavigationEnd))
+      .subscribe((ev) => {
+        const active = ev.urlAfterRedirects.startsWith('/browser');
+        this.isRouteActive = active;
+        if (this.isNativeDesktop() && this.renderMode() === 'webview2') {
+          const shouldShow = active && this.viewTab() === 'page' && !this.translatedResult();
+          void this.desktopBridge.setVisibility(shouldShow);
+          if (shouldShow) {
+            setTimeout(() => void this.syncNativeWebViewBounds(), 40);
+          }
+        }
+        if (active && this.lastFrameBase64 && this.viewTab() === 'page') {
+          setTimeout(() => this.paintCanvasFrame(this.lastFrameBase64!), 0);
+        }
+      });
+
     if (this.isNativeDesktop()) {
       void this.desktopBridge
         .listen<string>('wb-webview-navigated', (u) => {
@@ -425,6 +502,7 @@ export class BrowserWorkspaceComponent implements OnInit, OnDestroy {
   }
 
   ngOnDestroy(): void {
+    this.routerSub?.unsubscribe();
     if (typeof window !== 'undefined') {
       window.removeEventListener('message', this.messageListener);
       window.removeEventListener('resize', this.windowGeometryListener);
@@ -498,7 +576,7 @@ export class BrowserWorkspaceComponent implements OnInit, OnDestroy {
   switchViewportTab(tab: 'page' | 'strips' | 'tabshare'): void {
     this.viewTab.set(tab);
     if (this.isNativeDesktop() && this.renderMode() === 'webview2') {
-      void this.desktopBridge.setVisibility(tab === 'page' && !this.translatedResult());
+      void this.desktopBridge.setVisibility(tab === 'page' && !this.translatedResult() && this.isRouteActive);
       if (tab === 'page') {
         setTimeout(() => void this.syncNativeWebViewBounds(), 30);
       }
@@ -510,7 +588,7 @@ export class BrowserWorkspaceComponent implements OnInit, OnDestroy {
 
   returnFromTranslatedReader(): void {
     this.translatedResult.set(null);
-    if (this.isNativeDesktop() && this.renderMode() === 'webview2' && this.viewTab() === 'page') {
+    if (this.isNativeDesktop() && this.renderMode() === 'webview2' && this.viewTab() === 'page' && this.isRouteActive) {
       void this.desktopBridge.setVisibility(true);
       setTimeout(() => void this.syncNativeWebViewBounds(), 30);
     }
@@ -540,7 +618,7 @@ export class BrowserWorkspaceComponent implements OnInit, OnDestroy {
           : res.error || 'Masaüstü WebView2 penceresi açılamadı.'
       );
     } catch (err: unknown) {
-      this.statusMessage.set(err instanceof Error ? err.message : 'Masaüstü WebView2 penceresi başlatılamadı.');
+      this.statusMessage.set(this.extractReadableError(err, 'Masaüstü WebView2 penceresi başlatılamadı.'));
     } finally {
       this.busy.set(false);
     }
@@ -550,6 +628,7 @@ export class BrowserWorkspaceComponent implements OnInit, OnDestroy {
     const q = (urlOrQuery || 'https://www.google.com').trim();
     this.targetUrl = q;
     this.safetyAlert.set(null);
+    this.translateError.set(null);
     this.busy.set(true);
     try {
       if (this.renderMode() === 'webview2' && this.isNativeDesktop()) {
@@ -583,9 +662,8 @@ export class BrowserWorkspaceComponent implements OnInit, OnDestroy {
       this.finalUrl.set(proxyRes.finalUrl || q);
       this.targetUrl = proxyRes.finalUrl || q;
       this.safeSrcDoc.set(this.sanitizer.bypassSecurityTrustHtml(proxyRes.sanitizedHtml));
-      this.detectedImages.set(proxyRes.images);
+      this.applyHeuristicClassification(proxyRes.images);
       this.detectedLinks.set(proxyRes.links);
-      this.selectedImageUrls.set(proxyRes.images.map((i) => i.url));
       if (pushHistory) {
         this.navHistory = [...this.navHistory.slice(0, this.navIdx + 1), this.targetUrl];
         this.navIdx = this.navHistory.length - 1;
@@ -593,10 +671,10 @@ export class BrowserWorkspaceComponent implements OnInit, OnDestroy {
       if (proxyRes.safetyBlocked) {
         this.reportSafetyBlocked(proxyRes.safetyReason ?? 'Doğrulama kapısı algılandı.');
       } else {
-        this.statusMessage.set(`${proxyRes.title} (${proxyRes.images.length} görsel, ${proxyRes.links.length} bağlantı)`);
+        this.statusMessage.set(`${proxyRes.title} (${this.comicPageCount()} sayfa, ${proxyRes.links.length} bağlantı)`);
       }
     } catch (err: unknown) {
-      const msg = err instanceof Error ? err.message : String(err);
+      const msg = this.extractReadableError(err, 'Sayfa tarayıcı köprüsünden açılamadı.');
       this.statusMessage.set(
         this.renderMode() === 'webview2'
           ? `Native WebView2 hatası: ${msg}`
@@ -639,7 +717,13 @@ export class BrowserWorkspaceComponent implements OnInit, OnDestroy {
   }
 
   private async syncNativeWebViewBounds(): Promise<void> {
-    if (!this.isNativeDesktop() || this.renderMode() !== 'webview2' || this.viewTab() !== 'page' || this.translatedResult()) {
+    if (
+      !this.isNativeDesktop() ||
+      !this.isRouteActive ||
+      this.renderMode() !== 'webview2' ||
+      this.viewTab() !== 'page' ||
+      this.translatedResult()
+    ) {
       return;
     }
     const hostEl = this.nativeHostRef?.nativeElement;
@@ -654,18 +738,24 @@ export class BrowserWorkspaceComponent implements OnInit, OnDestroy {
     );
   }
 
-  async captureFromNativeWebView(translateAfter: boolean): Promise<void> {
+  async captureFromNativeWebView(translateAfter: boolean, switchToStripsTab = false): Promise<void> {
     if (!this.isNativeDesktop()) return;
+    this.translateError.set(null);
     this.busy.set(true);
     try {
       const payload = await this.desktopBridge.captureEmbeddedWebview();
       this.applyTauriCapturePayload(payload);
-      if (translateAfter && !payload.safety.blocked && payload.strips.length > 0) {
+      if (switchToStripsTab && !payload.safety.blocked) {
+        this.switchViewportTab('strips');
+      }
+      if (translateAfter && !payload.safety.blocked && this.selectedImageUrls().length > 0) {
         this.busy.set(false);
         await this.translateSelectedImages();
       }
     } catch (err: unknown) {
-      this.statusMessage.set(err instanceof Error ? err.message : 'WebView2 yakalaması başarısız oldu.');
+      const msg = this.extractReadableError(err, 'WebView2 yakalaması başarısız oldu.');
+      this.translateError.set(msg);
+      this.statusMessage.set(msg);
     } finally {
       this.busy.set(false);
     }
@@ -682,14 +772,36 @@ export class BrowserWorkspaceComponent implements OnInit, OnDestroy {
       this.reportSafetyBlocked(payload.safety.detail || 'Doğrulama kapısı algılandı.');
       return;
     }
-    const imgs: BrowserImageCandidateDto[] = (payload.strips ?? []).map((s, idx) => ({
+
+    const classified: ClassifiedBrowserImage[] = (payload.strips ?? []).map((s, idx) => ({
       index: idx,
       url: s.normalizedUrl || s.src,
-      alt: `Panel #${idx + 1}`,
+      alt: `Sayfa #${idx + 1}`,
+      isComicPage: s.isComicPage !== false,
+      classificationReason: s.classificationReason || (s.isComicPage === false ? 'Diğer Görsel' : 'Bölüm Sayfası'),
     }));
-    this.detectedImages.set(imgs);
-    this.selectedImageUrls.set(imgs.map((i) => i.url));
-    this.statusMessage.set(`Native WebView2 üzerinden ${imgs.length} tam çözünürlüklü panel yakalandı.`);
+    this.detectedImages.set(classified);
+    const autoPages = classified.filter((c) => c.isComicPage).map((c) => c.url);
+    this.selectedImageUrls.set(autoPages.length > 0 ? autoPages : classified.map((c) => c.url));
+    this.statusMessage.set(
+      `Native WebView2: ${autoPages.length} bölüm sayfası otomatik seçildi (${classified.length - autoPages.length} kapak/reklam elendi).`
+    );
+  }
+
+  private applyHeuristicClassification(rawImages: BrowserImageCandidateDto[]): void {
+    const nonPageRe = /thumb|cover|promo|discord|ko-fi|patreon|banner|avatar|logo|icon|badge|widget/i;
+    const classified: ClassifiedBrowserImage[] = rawImages.map((img) => {
+      const text = `${img.url} ${img.alt ?? ''}`;
+      const isOther = nonPageRe.test(text);
+      return {
+        ...img,
+        isComicPage: !isOther,
+        classificationReason: isOther ? 'Kapak / Banner' : 'Bölüm Sayfası',
+      };
+    });
+    this.detectedImages.set(classified);
+    const autoPages = classified.filter((c) => c.isComicPage).map((c) => c.url);
+    this.selectedImageUrls.set(autoPages.length > 0 ? autoPages : classified.map((c) => c.url));
   }
 
   onCanvasClick(ev: MouseEvent): void {
@@ -745,7 +857,7 @@ export class BrowserWorkspaceComponent implements OnInit, OnDestroy {
 
   async captureAndTranslateNow(): Promise<void> {
     if (this.renderMode() === 'webview2' && this.isNativeDesktop()) {
-      await this.captureFromNativeWebView(true);
+      await this.captureFromNativeWebView(true, false);
       return;
     }
     if (this.renderMode() === 'cdp' && this.liveEngineAvailable() && this.sessionId()) {
@@ -758,9 +870,13 @@ export class BrowserWorkspaceComponent implements OnInit, OnDestroy {
   async translateCdpSessionStrips(): Promise<void> {
     const sid = this.sessionId();
     if (!sid || this.busy()) return;
+    const selected = this.selectedImageUrls();
+    this.translateError.set(null);
+    this.translatingProgress.set(
+      `${selected.length || this.comicPageCount()} sayfa canlı oturumdan çekilip Türkçeye çevriliyor... Bitince okuyucu otomatik açılacak.`
+    );
     this.busy.set(true);
     try {
-      const selected = this.selectedImageUrls();
       const res = await firstValueFrom(
         this.apiClient.translateBrowserSessionStrips(sid, {
           seriesTitle: this.seriesTitle || this.pageTitle(),
@@ -773,8 +889,11 @@ export class BrowserWorkspaceComponent implements OnInit, OnDestroy {
       );
       this.translatedResult.set(res);
     } catch (err: unknown) {
-      this.statusMessage.set(err instanceof Error ? err.message : 'Canlı oturumdan görseller çevrilemedi.');
+      const msg = this.extractReadableError(err, 'Canlı oturumdan görseller çevrilemedi.');
+      this.translateError.set(msg);
+      this.statusMessage.set(msg);
     } finally {
+      this.translatingProgress.set(null);
       this.busy.set(false);
     }
   }
@@ -815,16 +934,13 @@ export class BrowserWorkspaceComponent implements OnInit, OnDestroy {
         this.navIdx = this.navHistory.length - 1;
       }
     }
-    this.detectedImages.set(state.images);
+    this.applyHeuristicClassification(state.images);
     this.detectedLinks.set(state.links);
-    if (state.images.length > 0) {
-      this.selectedImageUrls.set(state.images.map((i) => i.url));
-    }
     if (state.safetyBlocked) {
       this.reportSafetyBlocked(state.safetyReason ?? 'Doğrulama kapısı algılandı.');
     } else {
       this.safetyAlert.set(null);
-      this.statusMessage.set(`${state.title} (${state.images.length} yakalanabilir panel, ${state.links.length} bağlantı)`);
+      this.statusMessage.set(`${state.title} (${this.comicPageCount()} sayfa, ${state.links.length} bağlantı)`);
     }
     if (state.frameBase64Jpeg) {
       this.lastFrameBase64 = state.frameBase64Jpeg;
@@ -891,9 +1007,13 @@ export class BrowserWorkspaceComponent implements OnInit, OnDestroy {
     this.selectedImageUrls.update((curr) => (curr.includes(url) ? curr.filter((u) => u !== url) : [...curr, url]));
   }
 
+  selectOnlyComicPages(): void {
+    this.selectedImageUrls.set(this.detectedImages().filter((i) => i.isComicPage).map((i) => i.url));
+  }
+
   selectAllImages(): void {
-    const all = this.detectedImages().map((i) => i.url);
-    this.selectedImageUrls.set(this.selectedImageUrls().length === all.length ? [] : all);
+    const visible = this.visibleStripImages().map((i) => i.url);
+    this.selectedImageUrls.set(this.selectedImageUrls().length === visible.length ? [] : visible);
   }
 
   async translateSelectedImages(): Promise<void> {
@@ -906,6 +1026,10 @@ export class BrowserWorkspaceComponent implements OnInit, OnDestroy {
     if (this.isNativeDesktop()) {
       void this.desktopBridge.setVisibility(false);
     }
+    this.translateError.set(null);
+    this.translatingProgress.set(
+      `${urls.length} çizgi roman sayfası indiriliyor, OCR & Türkçe çeviri yapılıyor... Tamamlanınca okuyucu otomatik açılacak.`
+    );
     this.busy.set(true);
     try {
       const res = await firstValueFrom(
@@ -921,8 +1045,11 @@ export class BrowserWorkspaceComponent implements OnInit, OnDestroy {
       );
       this.translatedResult.set(res);
     } catch (err: unknown) {
-      this.statusMessage.set(err instanceof Error ? err.message : 'Görseller çevrilemedi.');
+      const msg = this.extractReadableError(err, 'Görseller çevrilemedi.');
+      this.translateError.set(msg);
+      this.statusMessage.set(msg);
     } finally {
+      this.translatingProgress.set(null);
       this.busy.set(false);
     }
   }
@@ -963,6 +1090,8 @@ export class BrowserWorkspaceComponent implements OnInit, OnDestroy {
   async translateCapturedFrames(): Promise<void> {
     const files = this.capturedFiles();
     if (files.length === 0 || this.busy()) return;
+    this.translateError.set(null);
+    this.translatingProgress.set(`${files.length} yakalanan kare Türkçeye çevriliyor...`);
     this.busy.set(true);
     try {
       const res = await firstValueFrom(
@@ -976,7 +1105,12 @@ export class BrowserWorkspaceComponent implements OnInit, OnDestroy {
         })
       );
       this.translatedResult.set(res);
+    } catch (err: unknown) {
+      const msg = this.extractReadableError(err, 'Yakalanan kareler çevrilemedi.');
+      this.translateError.set(msg);
+      this.statusMessage.set(msg);
     } finally {
+      this.translatingProgress.set(null);
       this.busy.set(false);
     }
   }
@@ -1009,5 +1143,18 @@ export class BrowserWorkspaceComponent implements OnInit, OnDestroy {
     } catch {
       // Ignore offline unit test check
     }
+  }
+
+  private extractReadableError(err: unknown, fallback: string): string {
+    if (err instanceof HttpErrorResponse) {
+      const body = err.error as { error?: string; message?: string; detail?: string } | string | null;
+      if (typeof body === 'string' && body.trim()) return body.trim();
+      if (body && typeof body === 'object') {
+        const msg = body.error || body.message || body.detail;
+        if (msg) return msg;
+      }
+      return `Sunucu hatası (HTTP ${err.status}): ${err.message}`;
+    }
+    return err instanceof Error ? err.message : fallback;
   }
 }
