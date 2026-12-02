@@ -34,6 +34,7 @@ app.UseCors();
 app.UseMiddleware<GlobalExceptionMiddleware>();
 app.MapControllers();
 app.MapHub<PipelineHub>("/hubs/pipeline");
+app.MapHub<BrowserSessionHub>(BrowserSessionHub.RoutePattern);
 app.MapGet("/health", () => Results.Ok(new { status = "ok", service = "Wbtoon.Api" }));
 
 app.Run();

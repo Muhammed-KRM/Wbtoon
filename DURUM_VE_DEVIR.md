@@ -9,14 +9,20 @@
 ## 1. Aktif Devir Kimliği
 | Alan | Değer |
 | :--- | :--- |
-| **Devir Numarası** | **`#013`** (Canlı Gömülü Tarayıcı Penceresi, Uzak Görsel Çevirisi & Canlı Sekme Yansıtma Eklendi) |
-| **Son Güncelleme (ISO-8601)** | `2026-12-02T10:06:00+03:00` |
+| **Devir Numarası** | **`#014`** (3 Aşamalı Tarayıcı Planı **Aşama 1 / Yöntem B Tamamlandı — Stop Gate #1**) |
+| **Son Güncelleme (ISO-8601)** | `2026-12-02T10:58:00+03:00` |
 | **Ortam / Donanım** | `Windows`, `NVIDIA GeForce GTX 1650 (4096 MiB)`, `15.9 GB RAM`, `.NET 10.0.403`, `Python 3.12.16 (.venv)`, `ONNX Runtime 1.24.4 CUDA`, `Angular 22.3 / Node v26.13.0`, `Flutter 3.50.1 / Dart 3.14.0`, `Rust/Cargo 1.100.1`, `adb 37.0.3`, `Docker 29.8.1` |
-| **Aktif Test / Kalite Kapısı** | `.NET UnitTests: 38/38 PASS` \| `.NET IntegrationTests: 5/5 PASS` \| `Python ruff: 0 Error` \| `Python pytest: 32/32 PASS` \| `TS universal-capture Vitest: 4/4 PASS` \| `RemixIcon Audit: 3229/3229 glif PASS` \| `Angular Vitest: 9/9 PASS (0 Warning)` \| `Flutter analyze & test: 10/10 PASS` \| `Rust cargo test: 8/8 PASS` \| `Store Compliance Audit: PASS` \| **Toplam: 106/106 Test PASS (7/7 Kalite Kapısı)** |
+| **Aktif Test / Kalite Kapısı** | `.NET UnitTests: 43/43 PASS` \| `.NET IntegrationTests: 5/5 PASS` \| `Python ruff: 0 Error` \| `Python pytest: 32/32 PASS` \| `TS universal-capture Vitest: 4/4 PASS` \| `RemixIcon Audit: 3229/3229 glif PASS` \| `Angular Vitest: 9/9 PASS (0 Warning)` \| `Flutter analyze & test: 10/10 PASS` \| `Rust cargo test: 8/8 PASS` \| `Store Compliance Audit: PASS` \| **Toplam: 111/111 Test PASS (7/7 Kalite Kapısı)** |
 | **Aktif Branch / Uzak Repo** | `main` (`https://github.com/Muhammed-KRM/Wbtoon.git`) |
 
-## 2. Tamamlanan İşler Geçmişi (`Devir #013 .. #001`)
-- ✅ **Devir #013 (Gömülü Web Tarayıcı Penceresi + Canlı Sekme Yansıtma):**
+## 2. Tamamlanan İşler Geçmişi (`Devir #014 .. #001`)
+- ✅ **Devir #014 (3 Aşamalı Plan `B → C → A` — Aşama 1 / Yöntem B Tamamlandı; Kullanıcı Testi Bekleniyor):**
+  - **Mimari Doküman (`docs/UC_ASAMALI_TARAYICI_MIMARISI_B_C_A.md`):** `1. B → DUR → 2. C → DUR → 3. A` sıralı geliştirme ve durma kapısı dokümanı oluşturuldu.
+  - **DuckDuckGo `uddg=` & Meta-Refresh Çözücü (`BrowserProxyService.cs`):** `NormalizeAndUnwrapUrlOrSearch`, `TryUnwrapRedirectUri`, `TryExtractMetaOrJsRedirect` eklendi; DuckDuckGo `/l/?uddg=` yönlendirme sarıcısı ve `<meta http-equiv="refresh">` SSRF koruması korunarak çözüldü (`BrowserProxyServiceTests`: `+2` yeni test PASS).
+  - **.NET 10 Canlı Chrome/Edge CDP Oturumu (`IBrowserSessionService`, `CdpBrowserSessionService`, `BrowserSessionHub`):** Kurulu yerel `chrome.exe`/`msedge.exe` üzerinde saf `.NET ClientWebSocket` CDP köprüsü, SignalR `/hubs/browser-session` kare akışı, `POST/GET/DELETE /api/v1/browser/session` uç noktaları, `checkSafetyGate` (Cloudflare/CAPTCHA algılandığında anında durma) ve tarayıcı önbelleğinden tam çözünürlüklü görsel çekimi (`fetch(..., cache: 'force-cache')` + CORS fallback) uygulandı (`CdpBrowserSessionTests`: `+3` yeni test PASS).
+  - **Angular `/browser` Canlı Tuval (`BrowserWorkspaceComponent`):** `01 // WEB SAYFASI GÖRÜNÜMÜ` içine `CANLI CHROMIUM` etkileşimli `<canvas>` (tıklama, tekerlek kaydırma, klavye tuşları, SignalR akışı) ve `Hafif HTML` yedek geçişi eklendi; canlı `5301` (`CDP_OK: live=True, frameLen=177108, imgs=5`) ve `4400/browser` üzerinde doğrulandı.
+  - **🛑 Stop Gate #1:** Aşama 2 (**Yöntem C:** Tauri 2 WebView2 + Flutter WebView) için kullanıcı test ve onayı bekleniyor.
+- ✅ **Devir #013 (Gömülü Web Tarayıcı Penceresi + Canlı Sekme Yansıtma):** (`ea5ef14`).
   - **.NET 10 Köprüsü (`BrowserProxyService` & `BrowserController`):** `GET /api/v1/browser/inspect`, `GET /api/v1/browser/image`, `POST /api/v1/browser/translate` uç noktaları SSRF IP/DNS koruması ve Cloudflare/CAPTCHA güvenli durdurma denetimiyle eklendi (`BrowserProxyServiceTests`: 4 yeni birim testi PASS).
   - **Angular `/browser` (`BrowserWorkspaceComponent`) + `/home` Bağlantısı:** Geri/İleri/Yenile/Dış Sekme çubuğu, `01 // WEB SAYFASI GÖRÜNÜMÜ` (`iframe sandbox` + tıklanabilir bölüm linkleri), `02 // GÖRSEL YAKALAYICI` (seçili görselleri indirip anında Türkçeye çevirme) ve Cloudflare korumalı siteler için `03 // AÇIK SEKMEYİ CANLI YANSIT` (`getDisplayMedia`) eklendi ve canlı tarayıcıda (`https://xkcd.com`) doğrulandı.
 - ✅ **Devir #012 (Faz 8 — Ucuz Bulut & Serverless GPU, Çok Kullanıcılı Kota & Mağaza Politika Denetimi):** (`8a1cea0`).

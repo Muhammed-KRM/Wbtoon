@@ -6,7 +6,9 @@ namespace Wbtoon.Api.Controllers;
 
 [ApiController]
 [Route("api/v1/browser")]
-public sealed class BrowserController(IBrowserProxyService browserProxy) : ControllerBase
+public sealed class BrowserController(
+    IBrowserProxyService browserProxy,
+    IBrowserSessionService sessionService) : ControllerBase
 {
     [HttpGet("inspect")]
     public async Task<ActionResult<BrowserInspectResponseDto>> Inspect(
@@ -63,6 +65,106 @@ public sealed class BrowserController(IBrowserProxyService browserProxy) : Contr
         {
             return StatusCode(StatusCodes.Status403Forbidden, new { error = ex.Message });
         }
+    }
+
+    [HttpPost("session")]
+    public async Task<ActionResult<BrowserSessionStateDto>> OpenSession(
+        [FromBody] BrowserSessionOpenRequestDto request,
+        CancellationToken ct = default)
+    {
+        try
+        {
+            return Ok(await sessionService.OpenOrNavigateAsync(ResolveUserId(), request, null, ct));
+        }
+        catch (UnauthorizedAccessException ex)
+        {
+            return StatusCode(StatusCodes.Status403Forbidden, new { error = ex.Message });
+        }
+        catch (Exception ex)
+        {
+            return BadRequest(new { error = ex.Message });
+        }
+    }
+
+    [HttpGet("session/{sessionId}")]
+    public async Task<ActionResult<BrowserSessionStateDto>> GetSession(string sessionId, CancellationToken ct = default)
+    {
+        var state = await sessionService.GetStateAsync(sessionId, ct);
+        return state is null ? NotFound(new { error = "Browser session not found." }) : Ok(state);
+    }
+
+    [HttpPost("session/{sessionId}/input")]
+    public async Task<ActionResult<BrowserSessionStateDto>> SendSessionInput(
+        string sessionId,
+        [FromBody] BrowserSessionInputDto input,
+        CancellationToken ct = default)
+    {
+        try
+        {
+            return Ok(await sessionService.SendInputAsync(ResolveUserId(), sessionId, input, ct));
+        }
+        catch (KeyNotFoundException ex)
+        {
+            return NotFound(new { error = ex.Message });
+        }
+        catch (UnauthorizedAccessException ex)
+        {
+            return StatusCode(StatusCodes.Status403Forbidden, new { error = ex.Message });
+        }
+        catch (Exception ex)
+        {
+            return BadRequest(new { error = ex.Message });
+        }
+    }
+
+    [HttpPost("session/{sessionId}/capture")]
+    public async Task<ActionResult<BrowserSessionStateDto>> CaptureSessionStrips(
+        string sessionId,
+        CancellationToken ct = default)
+    {
+        try
+        {
+            return Ok(await sessionService.CaptureDomStripsAsync(ResolveUserId(), sessionId, null, ct));
+        }
+        catch (KeyNotFoundException ex)
+        {
+            return NotFound(new { error = ex.Message });
+        }
+        catch (Exception ex)
+        {
+            return BadRequest(new { error = ex.Message });
+        }
+    }
+
+    [HttpPost("session/{sessionId}/translate")]
+    public async Task<ActionResult<TranslatePagesResponseDto>> TranslateSessionStrips(
+        string sessionId,
+        [FromBody] TranslateBrowserSessionRequestDto request,
+        CancellationToken ct = default)
+    {
+        try
+        {
+            return Ok(await sessionService.TranslateSessionStripsAsync(ResolveUserId(), sessionId, request, null, ct));
+        }
+        catch (KeyNotFoundException ex)
+        {
+            return NotFound(new { error = ex.Message });
+        }
+        catch (UnauthorizedAccessException ex)
+        {
+            return StatusCode(StatusCodes.Status403Forbidden, new { error = ex.Message });
+        }
+        catch (Exception ex)
+        {
+            return BadRequest(new { error = ex.Message });
+        }
+    }
+
+    [HttpDelete("session/{sessionId}")]
+    public async Task<IActionResult> CloseSession(string sessionId)
+    {
+        await sessionService.CloseSessionAsync(sessionId);
+        return NoContent();
     }
 
     private Guid ResolveUserId()

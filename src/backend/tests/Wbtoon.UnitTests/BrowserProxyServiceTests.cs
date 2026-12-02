@@ -102,6 +102,68 @@ public sealed class BrowserProxyServiceTests
         Assert.Equal(2, translated.Pages.Count);
     }
 
+    [Fact]
+    public async Task InspectPageAsync_UnwrapsDuckDuckGoRedirectWrapper_AndBlocksWrappedSsrf()
+    {
+        var seenUris = new List<string>();
+        var svc = new BrowserProxyService(
+            new FakeHttpFactory(req =>
+            {
+                seenUris.Add(req.RequestUri!.AbsoluteUri);
+                return new HttpResponseMessage(HttpStatusCode.OK)
+                {
+                    Content = new StringContent("<html><head><title>Comics List</title></head><body><a href=\"https://duckduckgo.com/l/?uddg=https%3A%2F%2Fexample.com%2Fch-1\">Ch 1</a></body></html>", Encoding.UTF8, "text/html")
+                };
+            }),
+            new FakePageTranslator(),
+            new NoopBrowserTracer(),
+            host => Task.FromResult<IPAddress[]>(
+                host is "127.0.0.1" or "localhost"
+                    ? [IPAddress.Loopback]
+                    : [IPAddress.Parse("93.184.216.34")]));
+
+        var res = await svc.InspectPageAsync(
+            IAiProviderSettingsService.DefaultUserId,
+            "https://duckduckgo.com/l/?uddg=https%3A%2F%2Fexample.com%2Fbrowse%2Fcomics&rut=abc123");
+
+        Assert.Equal("https://example.com/browse/comics", seenUris.Single());
+        Assert.Equal("https://example.com/browse/comics", res.FinalUrl);
+        Assert.Equal("https://example.com/ch-1", res.Links.Single().Url);
+
+        await Assert.ThrowsAsync<UnauthorizedAccessException>(() =>
+            svc.InspectPageAsync(
+                IAiProviderSettingsService.DefaultUserId,
+                "https://duckduckgo.com/l/?uddg=http%3A%2F%2F127.0.0.1%3A5301%2Fhealth"));
+    }
+
+    [Fact]
+    public async Task InspectPageAsync_FollowsHtmlMetaRefreshRedirectSafely()
+    {
+        var calls = 0;
+        var svc = new BrowserProxyService(
+            new FakeHttpFactory(_ =>
+            {
+                calls++;
+                return calls == 1
+                    ? new HttpResponseMessage(HttpStatusCode.OK)
+                    {
+                        Content = new StringContent("<html><head><meta http-equiv=\"refresh\" content=\"0;url=https://example.com/comics/ch-223\"></head></html>", Encoding.UTF8, "text/html")
+                    }
+                    : new HttpResponseMessage(HttpStatusCode.OK)
+                    {
+                        Content = new StringContent("<html><head><title>Chapter 223</title></head><body><img src=\"https://cdn.example.com/223/01.jpg\" /></body></html>", Encoding.UTF8, "text/html")
+                    };
+            }),
+            new FakePageTranslator(),
+            new NoopBrowserTracer(),
+            _ => Task.FromResult<IPAddress[]>([IPAddress.Parse("93.184.216.34")]));
+
+        var res = await svc.InspectPageAsync(IAiProviderSettingsService.DefaultUserId, "https://example.com/redirect-hop");
+        Assert.Equal(2, calls);
+        Assert.Equal("https://example.com/comics/ch-223", res.FinalUrl);
+        Assert.Single(res.Images);
+    }
+
     private sealed class FakeHttpFactory(Func<HttpRequestMessage, HttpResponseMessage> responder) : IHttpClientFactory
     {
         public HttpClient CreateClient(string name) => new(new StubHandler(responder));

@@ -81,6 +81,14 @@ public static class DependencyInjection
                 sp.GetRequiredService<IHttpClientFactory>(),
                 sp.GetRequiredService<IPageTranslationService>(),
                 sp.GetRequiredService<IDiagnosticTracer>()));
+        services.AddSingleton<IBrowserSessionFrameNotifier, SignalRBrowserSessionFrameNotifier>();
+        services.AddSingleton<ICdpSessionDriverFactory, ProcessCdpSessionDriverFactory>();
+        services.AddSingleton<IBrowserSessionService>(sp =>
+            new CdpBrowserSessionService(
+                sp.GetRequiredService<IServiceScopeFactory>(),
+                sp.GetRequiredService<IBrowserSessionFrameNotifier>(),
+                sp.GetRequiredService<IDiagnosticTracer>(),
+                sp.GetRequiredService<ICdpSessionDriverFactory>()));
         services.AddScoped<ConsumerFailureGuard>();
 
         services.AddScoped<IAiWorkerClient>(sp =>

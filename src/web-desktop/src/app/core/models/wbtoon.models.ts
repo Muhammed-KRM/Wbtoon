@@ -147,6 +147,47 @@ export interface TranslateRemoteImagesRequestDto {
   profile: TranslationQualityProfile;
 }
 
+export interface BrowserSessionOpenRequestDto {
+  urlOrQuery: string;
+  viewportWidth?: number;
+  viewportHeight?: number;
+  sessionId?: string | null;
+}
+
+export interface BrowserSessionInputDto {
+  type: 'click' | 'wheel' | 'key' | 'back' | 'forward' | 'reload';
+  x?: number;
+  y?: number;
+  deltaX?: number;
+  deltaY?: number;
+  button?: string;
+  key?: string;
+  text?: string;
+}
+
+export interface BrowserSessionStateDto {
+  sessionId: string;
+  currentUrl: string;
+  title: string;
+  viewportWidth: number;
+  viewportHeight: number;
+  liveEngineAvailable: boolean;
+  safetyBlocked: boolean;
+  safetyReason: string | null;
+  frameBase64Jpeg: string | null;
+  images: BrowserImageCandidateDto[];
+  links: BrowserLinkCandidateDto[];
+}
+
+export interface TranslateBrowserSessionRequestDto {
+  seriesTitle: string;
+  chapterNumber: number;
+  sourceLang: string;
+  targetLang: string;
+  profile: TranslationQualityProfile;
+  selectedImageUrls?: string[];
+}
+
 export interface ChapterDetailDto extends ChapterSummaryDto {
   pages: TranslatedPageResultDto[];
 }

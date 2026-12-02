@@ -3,11 +3,15 @@ import { Injectable, inject, signal } from '@angular/core';
 import { Observable } from 'rxjs';
 import {
   BrowserInspectResponseDto,
+  BrowserSessionInputDto,
+  BrowserSessionOpenRequestDto,
+  BrowserSessionStateDto,
   ChapterDetailDto,
   ChapterSummaryDto,
   LiveScreenTranslateRequestDto,
   LiveScreenTranslateResponseDto,
   NormalizedTextLayer,
+  TranslateBrowserSessionRequestDto,
   TranslatedPageResultDto,
   TranslatePagesResponseDto,
   TranslateRemoteImagesRequestDto,
@@ -82,6 +86,32 @@ export class ApiClientService {
 
   translateRemoteImages(payload: TranslateRemoteImagesRequestDto): Observable<TranslatePagesResponseDto> {
     return this.http.post<TranslatePagesResponseDto>(`${this.apiBaseUrl}/browser/translate`, payload);
+  }
+
+  openBrowserSession(payload: BrowserSessionOpenRequestDto): Observable<BrowserSessionStateDto> {
+    return this.http.post<BrowserSessionStateDto>(`${this.apiBaseUrl}/browser/session`, payload);
+  }
+
+  sendBrowserSessionInput(sessionId: string, payload: BrowserSessionInputDto): Observable<BrowserSessionStateDto> {
+    return this.http.post<BrowserSessionStateDto>(`${this.apiBaseUrl}/browser/session/${encodeURIComponent(sessionId)}/input`, payload);
+  }
+
+  captureBrowserSessionStrips(sessionId: string): Observable<BrowserSessionStateDto> {
+    return this.http.post<BrowserSessionStateDto>(`${this.apiBaseUrl}/browser/session/${encodeURIComponent(sessionId)}/capture`, {});
+  }
+
+  translateBrowserSessionStrips(
+    sessionId: string,
+    payload: TranslateBrowserSessionRequestDto
+  ): Observable<TranslatePagesResponseDto> {
+    return this.http.post<TranslatePagesResponseDto>(
+      `${this.apiBaseUrl}/browser/session/${encodeURIComponent(sessionId)}/translate`,
+      payload
+    );
+  }
+
+  closeBrowserSession(sessionId: string): Observable<void> {
+    return this.http.delete<void>(`${this.apiBaseUrl}/browser/session/${encodeURIComponent(sessionId)}`);
   }
 
   getChapters(): Observable<ChapterSummaryDto[]> {

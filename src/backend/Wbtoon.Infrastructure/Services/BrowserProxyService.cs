@@ -45,42 +45,75 @@ public sealed partial class BrowserProxyService(
                 return BuildStartHubResponse(string.IsNullOrWhiteSpace(trimmed) ? "https://www.google.com" : trimmed);
             }
 
-            var targetUri = NormalizeUrlOrSearch(trimmed);
-            await EnsureSafePublicUriAsync(targetUri, ct);
+            var targetUri = NormalizeAndUnwrapUrlOrSearch(trimmed);
+            await ValidateSafePublicUriAsync(targetUri, dnsResolver, ct);
 
             var client = CreateBrowserClient();
-            using var resp = await client.GetAsync(targetUri, HttpCompletionOption.ResponseHeadersRead, ct);
-            var finalUri = resp.RequestMessage?.RequestUri ?? targetUri;
-            await EnsureSafePublicUriAsync(finalUri, ct);
+            HttpResponseMessage? resp = null;
+            var html = string.Empty;
+            var finalUri = targetUri;
 
-            var html = await ReadLimitedStringAsync(resp.Content, MaxHtmlBytes, ct);
-            var status = (int)resp.StatusCode;
-            if (status is 401 or 403 or 429 or 503 || HasChallengeMarker(html))
+            try
             {
-                var reason = $"Site koruma veya doğrulama kapısı döndürdü (HTTP {status}). Otomasyon durduruldu; bu siteyi yan sekmede açıp 'Açık Sekmeyi Canlı Yansıt' modunu kullanabilirsiniz.";
+                for (var hop = 0; hop < 3; hop++)
+                {
+                    resp?.Dispose();
+                    resp = await client.GetAsync(finalUri, HttpCompletionOption.ResponseHeadersRead, ct);
+                    finalUri = resp.RequestMessage?.RequestUri ?? finalUri;
+
+                    var unwrappedFinal = TryUnwrapRedirectUri(finalUri);
+                    if (unwrappedFinal is not null && !unwrappedFinal.Equals(finalUri))
+                    {
+                        finalUri = unwrappedFinal;
+                        await ValidateSafePublicUriAsync(finalUri, dnsResolver, ct);
+                        continue;
+                    }
+
+                    await ValidateSafePublicUriAsync(finalUri, dnsResolver, ct);
+                    html = await ReadLimitedStringAsync(resp.Content, MaxHtmlBytes, ct);
+
+                    var clientRedirect = TryExtractMetaOrJsRedirect(html, finalUri);
+                    if (clientRedirect is not null && !clientRedirect.Equals(finalUri))
+                    {
+                        finalUri = clientRedirect;
+                        await ValidateSafePublicUriAsync(finalUri, dnsResolver, ct);
+                        continue;
+                    }
+                    break;
+                }
+
+                var status = (int)resp!.StatusCode;
+                if (status is 401 or 403 or 429 or 503 || ContainsChallengeSignature(html))
+                {
+                    var reason = $"Site koruma veya doğrulama kapısı döndürdü (HTTP {status}). Otomasyon durduruldu; bu siteyi yan sekmede açıp 'Açık Sekmeyi Canlı Yansıt' modunu kullanabilirsiniz.";
+                    sw.Stop();
+                    tracer.RecordStep(new FunctionStepRecord(
+                        activeTrace, "Wbtoon.Infrastructure", nameof(BrowserProxyService), nameof(InspectPageAsync),
+                        new { targetUri = targetUri.AbsoluteUri }, new { status }, new { safetyBlocked = true }, (int)sw.ElapsedMilliseconds));
+                    if (ownsTrace) tracer.CompleteTrace(activeTrace, "Blocked", sw.ElapsedMilliseconds);
+                    return new BrowserInspectResponseDto(
+                        targetUri.AbsoluteUri, finalUri.AbsoluteUri, ExtractTitle(html) ?? finalUri.Host,
+                        true, reason, BuildBlockedNoticeHtml(finalUri.AbsoluteUri, reason), [], []);
+                }
+
+                var title = ExtractTitle(html) ?? finalUri.Host;
+                var images = ExtractImages(html, finalUri);
+                var links = ExtractLinks(html, finalUri);
+                var sanitized = SanitizeHtmlForSandbox(html, finalUri);
+
                 sw.Stop();
                 tracer.RecordStep(new FunctionStepRecord(
                     activeTrace, "Wbtoon.Infrastructure", nameof(BrowserProxyService), nameof(InspectPageAsync),
-                    new { targetUri = targetUri.AbsoluteUri }, new { status }, new { safetyBlocked = true }, (int)sw.ElapsedMilliseconds));
-                if (ownsTrace) tracer.CompleteTrace(activeTrace, "Blocked", sw.ElapsedMilliseconds);
+                    new { targetUri = targetUri.AbsoluteUri }, new { status }, new { imageCount = images.Count, linkCount = links.Count }, (int)sw.ElapsedMilliseconds));
+                if (ownsTrace) tracer.CompleteTrace(activeTrace, "Success", sw.ElapsedMilliseconds);
+
                 return new BrowserInspectResponseDto(
-                    targetUri.AbsoluteUri, finalUri.AbsoluteUri, ExtractTitle(html) ?? finalUri.Host,
-                    true, reason, BuildBlockedNoticeHtml(finalUri.AbsoluteUri, reason), [], []);
+                    targetUri.AbsoluteUri, finalUri.AbsoluteUri, title, false, null, sanitized, images, links);
             }
-
-            var title = ExtractTitle(html) ?? finalUri.Host;
-            var images = ExtractImages(html, finalUri);
-            var links = ExtractLinks(html, finalUri);
-            var sanitized = SanitizeHtmlForSandbox(html, finalUri);
-
-            sw.Stop();
-            tracer.RecordStep(new FunctionStepRecord(
-                activeTrace, "Wbtoon.Infrastructure", nameof(BrowserProxyService), nameof(InspectPageAsync),
-                new { targetUri = targetUri.AbsoluteUri }, new { status }, new { imageCount = images.Count, linkCount = links.Count }, (int)sw.ElapsedMilliseconds));
-            if (ownsTrace) tracer.CompleteTrace(activeTrace, "Success", sw.ElapsedMilliseconds);
-
-            return new BrowserInspectResponseDto(
-                targetUri.AbsoluteUri, finalUri.AbsoluteUri, title, false, null, sanitized, images, links);
+            finally
+            {
+                resp?.Dispose();
+            }
         }
         catch (Exception ex)
         {
@@ -98,7 +131,7 @@ public sealed partial class BrowserProxyService(
         if (!Uri.TryCreate(imageUrl?.Trim(), UriKind.Absolute, out var uri))
             throw new ArgumentException("Valid absolute image URL is required.", nameof(imageUrl));
 
-        await EnsureSafePublicUriAsync(uri, ct);
+        await ValidateSafePublicUriAsync(uri, dnsResolver, ct);
 
         var client = CreateBrowserClient();
         using var req = new HttpRequestMessage(HttpMethod.Get, uri);
@@ -179,7 +212,10 @@ public sealed partial class BrowserProxyService(
         return client;
     }
 
-    private async Task EnsureSafePublicUriAsync(Uri uri, CancellationToken ct)
+    public static async Task ValidateSafePublicUriAsync(
+        Uri uri,
+        Func<string, Task<IPAddress[]>>? dnsResolver = null,
+        CancellationToken ct = default)
     {
         if (uri.Scheme != Uri.UriSchemeHttp && uri.Scheme != Uri.UriSchemeHttps)
             throw new UnauthorizedAccessException($"Only HTTP/HTTPS URLs are permitted (got {uri.Scheme}).");
@@ -218,24 +254,88 @@ public sealed partial class BrowserProxyService(
         return ip.IsIPv6LinkLocal || ip.IsIPv6SiteLocal || (bytes[0] & 0xFE) == 0xFC;
     }
 
-    private static bool IsDefaultStartPage(string input) =>
+    public static bool IsDefaultStartPage(string input) =>
         string.IsNullOrWhiteSpace(input)
         || input.Equals("https://www.google.com", StringComparison.OrdinalIgnoreCase)
         || input.Equals("https://www.google.com/", StringComparison.OrdinalIgnoreCase)
         || input.Equals("http://www.google.com", StringComparison.OrdinalIgnoreCase);
 
-    private static Uri NormalizeUrlOrSearch(string input)
+    public static Uri NormalizeAndUnwrapUrlOrSearch(string input)
     {
-        if (Uri.TryCreate(input, UriKind.Absolute, out var abs) && (abs.Scheme == "http" || abs.Scheme == "https"))
-            return abs;
-        if (!input.Contains(' ') && input.Contains('.'))
-            return new Uri($"https://{input}");
-        return new Uri($"https://lite.duckduckgo.com/lite/?q={Uri.EscapeDataString(input)}");
+        var raw = (input ?? string.Empty).Trim();
+        if (raw.StartsWith("//", StringComparison.Ordinal))
+            raw = $"https:{raw}";
+
+        if (Uri.TryCreate(raw, UriKind.Absolute, out var abs) && (abs.Scheme == "http" || abs.Scheme == "https"))
+            return TryUnwrapRedirectUri(abs) ?? abs;
+
+        if (!raw.Contains(' ') && raw.Contains('.'))
+        {
+            var guessed = new Uri($"https://{raw}");
+            return TryUnwrapRedirectUri(guessed) ?? guessed;
+        }
+
+        return new Uri($"https://lite.duckduckgo.com/lite/?q={Uri.EscapeDataString(raw)}");
     }
 
-    private static bool HasChallengeMarker(string html)
+    public static Uri? TryUnwrapRedirectUri(Uri uri)
     {
-        var lower = html.ToLowerInvariant();
+        var host = uri.DnsSafeHost.ToLowerInvariant();
+        var isDdgWrapper = (host.Equals("duckduckgo.com", StringComparison.Ordinal)
+                || host.EndsWith(".duckduckgo.com", StringComparison.Ordinal))
+            && uri.AbsolutePath.StartsWith("/l/", StringComparison.OrdinalIgnoreCase);
+
+        if (!isDdgWrapper || string.IsNullOrWhiteSpace(uri.Query))
+            return null;
+
+        var query = uri.Query.TrimStart('?');
+        foreach (var part in query.Split('&', StringSplitOptions.RemoveEmptyEntries))
+        {
+            var idx = part.IndexOf('=');
+            if (idx <= 0) continue;
+            var key = part[..idx];
+            if (!key.Equals("uddg", StringComparison.OrdinalIgnoreCase)) continue;
+
+            var decoded = Uri.UnescapeDataString(part[(idx + 1)..].Replace('+', ' '));
+            if (Uri.TryCreate(decoded, UriKind.Absolute, out var inner)
+                && (inner.Scheme == Uri.UriSchemeHttp || inner.Scheme == Uri.UriSchemeHttps))
+            {
+                return inner;
+            }
+        }
+        return null;
+    }
+
+    public static Uri? TryExtractMetaOrJsRedirect(string html, Uri baseUri)
+    {
+        var metaMatch = MetaRefreshRegex().Match(html);
+        if (metaMatch.Success)
+        {
+            var target = WebUtility.HtmlDecode(metaMatch.Groups["url"].Value.Trim().Trim('\'', '"'));
+            if (Uri.TryCreate(baseUri, target, out var absMeta)
+                && (absMeta.Scheme == Uri.UriSchemeHttp || absMeta.Scheme == Uri.UriSchemeHttps))
+            {
+                return TryUnwrapRedirectUri(absMeta) ?? absMeta;
+            }
+        }
+
+        var jsMatch = JsLocationRedirectRegex().Match(html);
+        if (jsMatch.Success)
+        {
+            var target = WebUtility.HtmlDecode(jsMatch.Groups["url"].Value.Trim());
+            if (Uri.TryCreate(baseUri, target, out var absJs)
+                && (absJs.Scheme == Uri.UriSchemeHttp || absJs.Scheme == Uri.UriSchemeHttps))
+            {
+                return TryUnwrapRedirectUri(absJs) ?? absJs;
+            }
+        }
+
+        return null;
+    }
+
+    public static bool ContainsChallengeSignature(string html)
+    {
+        var lower = (html ?? string.Empty).ToLowerInvariant();
         return ChallengeSignatures.Any(sig => lower.Contains(sig, StringComparison.Ordinal));
     }
 
@@ -275,6 +375,7 @@ public sealed partial class BrowserProxyService(
             var href = WebUtility.HtmlDecode(m.Groups["href"].Value.Trim());
             if (string.IsNullOrWhiteSpace(href) || href.StartsWith('#') || href.StartsWith("javascript:", StringComparison.OrdinalIgnoreCase)) continue;
             if (!Uri.TryCreate(baseUri, href, out var abs) || (abs.Scheme != "http" && abs.Scheme != "https")) continue;
+            abs = TryUnwrapRedirectUri(abs) ?? abs;
             if (!seen.Add(abs.AbsoluteUri)) continue;
 
             var label = Regex.Replace(WebUtility.HtmlDecode(m.Groups["text"].Value), "<.*?>", "").Trim();
@@ -363,4 +464,8 @@ public sealed partial class BrowserProxyService(
     private static partial Regex InlineEventRegex();
     [GeneratedRegex("<head\\b[^>]*>", RegexOptions.IgnoreCase)]
     private static partial Regex HeadOpenRegex();
+    [GeneratedRegex("<meta[^>]+http-equiv\\s*=\\s*[\"']?refresh[\"']?[^>]+content\\s*=\\s*[\"'][^\"']*url\\s*=\\s*(?<url>[^\"';>\\s]+)", RegexOptions.IgnoreCase)]
+    private static partial Regex MetaRefreshRegex();
+    [GeneratedRegex("window\\.location(?:\\.href|\\.(?:replace|assign))?\\s*(?:=|\\()\\s*[\"'](?<url>https?://[^\"']+)[\"']", RegexOptions.IgnoreCase)]
+    private static partial Regex JsLocationRedirectRegex();
 }
