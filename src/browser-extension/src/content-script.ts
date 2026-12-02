@@ -1,4 +1,4 @@
-import { checkSafetyGate, rankVisibleStrips } from '../../packages/universal-capture/src/index';
+import { checkSafetyGate, normalizeAssetUrl, rankVisibleStrips } from '../../packages/universal-capture/src/index';
 import {
   applyStripOverlaysInPlace,
   applyTranslatedStripsInPlace,
@@ -62,6 +62,84 @@ const runtimeState: RuntimeState = {
   settings: { ...DEFAULT_EXTENSION_SETTINGS },
 };
 
+const autoSweepDoneUrls = new Set<string>();
+let autoSweepActive = false;
+let autoSweepWatcherCleanup: (() => void) | null = null;
+
+function stopAutoSweepWatcher(): void {
+  autoSweepActive = false;
+  if (autoSweepWatcherCleanup) {
+    autoSweepWatcherCleanup();
+    autoSweepWatcherCleanup = null;
+  }
+}
+
+function promoteLazyImages(doc: Document): void {
+  const placeholderRe = /^data:image\/(gif|svg\+xml)|\/(?:placeholder|loading|spinner|spacer|blank|pixel|empty)\b/i;
+  for (const img of Array.from(doc.querySelectorAll('img'))) {
+    if (img.closest('header, nav, footer, aside, [id*="ad-"], [class*="ad-banner"], [class*="comments"], #disqus_thread')) {
+      continue;
+    }
+    if ((img.getAttribute('loading') || '').toLowerCase() === 'lazy') {
+      img.setAttribute('loading', 'eager');
+    }
+    const lazyUrl = (
+      img.getAttribute('data-src') ||
+      img.getAttribute('data-lazy-src') ||
+      img.getAttribute('data-original') ||
+      img.getAttribute('data-url') ||
+      ''
+    ).trim();
+    const currentSrc = (img.getAttribute('src') || img.currentSrc || '').trim();
+    if (lazyUrl && (!currentSrc || placeholderRe.test(currentSrc))) {
+      try {
+        img.src = new URL(lazyUrl, doc.baseURI || location.href).href;
+      } catch {
+        img.src = lazyUrl;
+      }
+    }
+  }
+}
+
+function installAutoSweepWatcher(): void {
+  if (autoSweepWatcherCleanup || typeof window === 'undefined') return;
+  let timer: number | undefined;
+  const scheduleRescan = () => {
+    if (!autoSweepActive || runtimeState.state === 'translating') return;
+    if (timer !== undefined) window.clearTimeout(timer);
+    timer = window.setTimeout(() => {
+      if (autoSweepActive && runtimeState.state !== 'translating') {
+        void runAutoSweepTranslation(undefined, true);
+      }
+    }, 550);
+  };
+
+  window.addEventListener('scroll', scheduleRescan, { passive: true });
+  let observer: MutationObserver | null = null;
+  if (typeof MutationObserver !== 'undefined' && document.body) {
+    observer = new MutationObserver((mutations) => {
+      for (const m of mutations) {
+        if (m.addedNodes.length > 0 || (m.type === 'attributes' && m.target instanceof HTMLImageElement)) {
+          scheduleRescan();
+          break;
+        }
+      }
+    });
+    observer.observe(document.body, {
+      childList: true,
+      subtree: true,
+      attributes: true,
+      attributeFilter: ['src', 'data-src', 'data-lazy-src', 'data-original'],
+    });
+  }
+
+  autoSweepWatcherCleanup = () => {
+    window.removeEventListener('scroll', scheduleRescan);
+    if (timer !== undefined) window.clearTimeout(timer);
+    observer?.disconnect();
+  };
+}
+
 function inferSeriesAndChapterFromPage(): { seriesTitle: string; chapterNumber: number } {
   const rawTitle = (document.title || 'Webtoon Seri').replace(/\s*[-|•].*$/, '').trim();
   const chMatch = (location.pathname + ' ' + document.title).match(/(?:chapter|ch|bolum|bölüm)[\/\-_\s]*(\d+)/i);
@@ -101,8 +179,11 @@ function renderDock(): void {
       onTranslate: () => void runInPlaceTranslation(),
       onToggleMode: () => toggleDisplayMode(),
       onClearOverlay: () => {
+        stopAutoSweepWatcher();
+        autoSweepDoneUrls.clear();
         clearInstantScreenOverlay(document);
         runtimeState.hasInstantOverlay = false;
+        runtimeState.translatedPages = 0;
         runtimeState.message = 'Anlık ekran katmanı temizlendi.';
         renderDock();
       },
@@ -116,7 +197,8 @@ function renderDock(): void {
 }
 
 export async function runAutoSweepTranslation(
-  overrideSettings?: Partial<ExtensionSettings>
+  overrideSettings?: Partial<ExtensionSettings>,
+  isContinuation = false
 ): Promise<ContentStatusResponse> {
   if (runtimeState.state === 'translating') return snapshotStatus();
   if (overrideSettings) {
@@ -132,11 +214,20 @@ export async function runAutoSweepTranslation(
     return snapshotStatus();
   }
 
-  const ranked = rankVisibleStrips(document);
-  const comicStrips = ranked.filter((s) => s.isComicPage);
-  const targets = comicStrips.length > 0 ? comicStrips : ranked;
-  const imageUrls = targets.map((s) => s.src);
-  if (imageUrls.length === 0) {
+  promoteLazyImages(document);
+
+  const collectPendingUrls = () => {
+    const ranked = rankVisibleStrips(document);
+    const comicStrips = ranked.filter((s) => s.isComicPage);
+    const targets = comicStrips.length > 0 ? comicStrips : ranked;
+    const allUrls = targets.map((s) => s.src);
+    const pending = allUrls.filter((u) => !autoSweepDoneUrls.has(normalizeAssetUrl(u)));
+    return { allUrls, pending };
+  };
+
+  let { allUrls, pending } = collectPendingUrls();
+  if (allUrls.length === 0) {
+    if (isContinuation) return snapshotStatus();
     runtimeState.state = 'error';
     runtimeState.errorText = 'Bu sayfada çevrilebilir çizgi roman şeridi bulunamadı.';
     runtimeState.message = 'Bölüm sayfasına girdikten sonra tekrar dene.';
@@ -144,56 +235,83 @@ export async function runAutoSweepTranslation(
     return snapshotStatus();
   }
 
+  if (pending.length === 0) {
+    if (!isContinuation) {
+      runtimeState.state = 'ready';
+      runtimeState.totalPages = allUrls.length;
+      runtimeState.message = `⚡ Tüm ${allUrls.length} sayfa zaten çevrildi.`;
+      renderDock();
+    }
+    return snapshotStatus();
+  }
+
   const inferred = inferSeriesAndChapterFromPage();
   const seriesTitle = runtimeState.settings.seriesTitle.trim() || inferred.seriesTitle;
 
+  autoSweepActive = true;
+  installAutoSweepWatcher();
+
   runtimeState.state = 'translating';
-  runtimeState.totalPages = imageUrls.length;
-  runtimeState.translatedPages = 0;
-  runtimeState.showingTranslated = true;
+  runtimeState.totalPages = Math.max(allUrls.length, autoSweepDoneUrls.size + pending.length);
+  if (!isContinuation) {
+    runtimeState.showingTranslated = true;
+  }
   runtimeState.errorText = null;
-  runtimeState.message = `⚡ Oto-Hızlı Mod: ${imageUrls.length} sayfa yukarıdan aşağıya taranıyor...`;
+  runtimeState.message = `⚡ Oto-Hızlı Mod: ${pending.length} yeni sayfa yukarıdan aşağıya çevriliyor...`;
   renderDock();
 
-  // Fast micro-chunks: first 2 strips for instant top-of-page reading, then 3 strips each.
-  const chunks: string[][] = [];
-  if (imageUrls.length <= 2) {
-    chunks.push(imageUrls);
-  } else {
-    chunks.push(imageUrls.slice(0, 2));
-    for (let i = 2; i < imageUrls.length; i += 3) {
-      chunks.push(imageUrls.slice(i, i + 3));
-    }
-  }
-
   try {
-    for (let i = 0; i < chunks.length; i++) {
+    let processedAny = false;
+    let queue = [...pending];
+    let index = 0;
+
+    while (index < queue.length) {
+      const targetUrl = queue[index++];
+      const normKey = normalizeAssetUrl(targetUrl);
+      if (autoSweepDoneUrls.has(normKey)) continue;
+
       const resp = await sendBackgroundMessage<AutoSweepChunkResponseMessage>({
         type: 'WBTOON_AUTO_SWEEP_CHUNK',
         apiBaseUrl: runtimeState.settings.apiBaseUrl,
         pageUrl: location.href,
-        imageUrls: chunks[i],
+        imageUrls: [targetUrl],
         seriesTitle,
         sourceLang: runtimeState.settings.sourceLang,
         targetLang: runtimeState.settings.targetLang,
       });
 
       if (!resp.ok || !resp.strips) {
-        if (i === 0) throw new Error(resp.error || 'Oto-hızlı çeviri hatası.');
-        runtimeState.errorText = `Paket #${i + 1} atlandı: ${resp.error || 'Hata'}`;
+        if (!processedAny && !isContinuation && index >= queue.length) {
+          throw new Error(resp.error || 'Oto-hızlı çeviri hatası.');
+        }
+        runtimeState.errorText = `Sayfa #${autoSweepDoneUrls.size + 1} atlandı: ${resp.error || 'Hata'}`;
         renderDock();
         continue;
       }
 
+      processedAny = true;
+      autoSweepDoneUrls.add(normKey);
       applyStripOverlaysInPlace(document, resp.strips, runtimeState.showingTranslated);
       runtimeState.hasInstantOverlay = true;
-      runtimeState.translatedPages += resp.strips.length;
+      runtimeState.translatedPages = autoSweepDoneUrls.size;
+
+      // Re-scan DOM near the end of the queue to pick up any lazy/virtualized pages that appeared.
+      if (index >= queue.length) {
+        promoteLazyImages(document);
+        const rescan = collectPendingUrls();
+        for (const extraUrl of rescan.pending) {
+          if (!queue.includes(extraUrl)) queue.push(extraUrl);
+        }
+        runtimeState.totalPages = Math.max(rescan.allUrls.length, autoSweepDoneUrls.size + (queue.length - index));
+      }
+
       runtimeState.message =
         runtimeState.translatedPages < runtimeState.totalPages
           ? `⚡ Oto-Hızlı: ${runtimeState.translatedPages} / ${runtimeState.totalPages} sayfa hazır (aşağı kaydırabilirsin)...`
           : `⚡ Tamamlandı! ${runtimeState.translatedPages} / ${runtimeState.totalPages} sayfa anında çevrildi.`;
       renderDock();
     }
+
     runtimeState.state = 'ready';
     renderDock();
   } catch (err) {
@@ -304,7 +422,8 @@ export async function runInPlaceTranslation(overrideSettings?: Partial<Extension
     return snapshotStatus();
   }
 
-  // 2. Rank visible comic strips using shared @wbtoon/universal-capture engine.
+  // 2. Promote lazy images and rank visible comic strips using shared @wbtoon/universal-capture engine.
+  promoteLazyImages(document);
   const ranked = rankVisibleStrips(document);
   const comicStrips = ranked.filter((s) => s.isComicPage);
   const targets = comicStrips.length > 0 ? comicStrips : ranked;
@@ -411,16 +530,25 @@ if (typeof window !== 'undefined' && typeof chrome !== 'undefined' && chrome.run
       return false;
     }
     if (msg.type === 'WBTOON_CLEAR_OVERLAY') {
+      stopAutoSweepWatcher();
+      autoSweepDoneUrls.clear();
       clearInstantScreenOverlay(document);
       runtimeState.hasInstantOverlay = false;
+      runtimeState.translatedPages = 0;
       runtimeState.message = 'Anlık ekran katmanı temizlendi.';
       renderDock();
       sendResponse(snapshotStatus());
       return false;
     }
     if (msg.type === 'WBTOON_AUTO_SWEEP_CMD') {
-      void runAutoSweepTranslation(msg.settings).then((status) => sendResponse(status));
-      return true;
+      void runAutoSweepTranslation(msg.settings);
+      sendResponse({
+        ...snapshotStatus(),
+        ok: true,
+        state: 'translating',
+        message: '⚡ Oto-Hızlı Mod başlatıldı — sayfadaki sağ alt panelden canlı takip edebilirsin.',
+      });
+      return false;
     }
     if (msg.type === 'WBTOON_INSTANT_SCREEN_CMD') {
       void runInstantScreenTranslation(msg.settings).then((status) => sendResponse(status));

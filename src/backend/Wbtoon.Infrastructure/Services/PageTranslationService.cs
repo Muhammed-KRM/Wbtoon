@@ -135,7 +135,7 @@ public sealed class PageTranslationService : IPageTranslationService
         var activeTrace = traceId is { } t && t != Guid.Empty ? t : _tracer.StartTrace("PageTranslation.LiveOverlay", "live_overlay", userId);
         var rawBytes = DecodeBase64Image(request.ImageBase64);
         var sha256 = Convert.ToHexString(SHA256.HashData(rawBytes)).ToLowerInvariant();
-        var liveCacheKey = BuildCacheKey(sha256, request.SourceLang, request.TargetLang, TranslationQualityProfile.LiveSpeed);
+        var liveCacheKey = BuildCacheKey($"{sha256}:livev3", request.SourceLang, request.TargetLang, TranslationQualityProfile.LiveSpeed);
 
         var cached = await _store.GetCacheAsync(liveCacheKey, ct);
         if (cached is not null)
@@ -185,14 +185,14 @@ public sealed class PageTranslationService : IPageTranslationService
             var bgLum = 0.2126 * bgR + 0.7152 * bgG + 0.0722 * bgB;
             var fgHex = bgLum >= 140 ? "#111111" : "#FFFFFF";
             var bgHex = $"#{bgR:X2}{bgG:X2}{bgB:X2}";
-            var fontSize = b.FontSizeHint.HasValue ? Math.Clamp((int)Math.Round(b.FontSizeHint.Value / 0.75), 14, 48) : 20;
+            var (mappedBbox, mappedFontSize) = MapBlockToPageCoordinates(b, analyzeResult.SliceMap);
 
             layers.Add(new WorkerTextLayerDto(
                 BlockId: b.Id,
-                Bbox: b.Bbox,
+                Bbox: mappedBbox,
                 SourceText: b.Text,
                 TranslatedText: tr?.TranslatedText ?? b.Text,
-                FontSize: fontSize,
+                FontSize: mappedFontSize,
                 TextColorHex: fgHex,
                 FontFamily: b.Style?.StyleArchetype ?? "dialogue_sans",
                 FontWeight: "bold",
@@ -208,19 +208,80 @@ public sealed class PageTranslationService : IPageTranslationService
 
         var cachedPageDto = new TranslatedPageResultDto(
             0, sha256, string.Empty, null, JsonSerializer.Serialize(layers, JsonOptions), width, height);
-        await _store.UpsertCacheAsync(new ImageHashCache
+        if (dialogueInputs.Count == 0 || translatedLookup.Count > 0)
         {
-            CacheKey = liveCacheKey,
-            Sha256 = sha256,
-            SourceLang = request.SourceLang,
-            TargetLang = request.TargetLang,
-            DetectedBlocksJson = JsonSerializer.Serialize(detectedBlocks, JsonOptions),
-            TranslatedBlocksJson = JsonSerializer.Serialize(new CachedChapterPayload(llmResult.ModelUsed, layers.Count, [cachedPageDto]), JsonOptions),
-            RenderedStorageKey = string.Empty,
-            LastHitAt = DateTimeOffset.UtcNow
-        }, ct);
+            await _store.UpsertCacheAsync(new ImageHashCache
+            {
+                CacheKey = liveCacheKey,
+                Sha256 = sha256,
+                SourceLang = request.SourceLang,
+                TargetLang = request.TargetLang,
+                DetectedBlocksJson = JsonSerializer.Serialize(detectedBlocks, JsonOptions),
+                TranslatedBlocksJson = JsonSerializer.Serialize(new CachedChapterPayload(llmResult.ModelUsed, layers.Count, [cachedPageDto]), JsonOptions),
+                RenderedStorageKey = string.Empty,
+                LastHitAt = DateTimeOffset.UtcNow
+            }, ct);
+        }
 
         return new LiveScreenTranslateResponseDto(activeTrace, CacheHit: false, sha256, width, height, layers);
+    }
+
+    private static (int[] Bbox, int FontSize) MapBlockToPageCoordinates(
+        WorkerTextBlock block,
+        IReadOnlyList<WorkerSliceMapEntry> sliceMap)
+    {
+        var baseFont = block.FontSizeHint.HasValue ? block.FontSizeHint.Value / 0.75 : 20.0;
+        if (block.Bbox is not { Length: >= 4 } || sliceMap.Count == 0)
+        {
+            return (block.Bbox ?? [], Math.Clamp((int)Math.Round(baseFont), 14, 48));
+        }
+
+        var entry = FindSliceEntryForBlock(block.SegmentIndex, block.Bbox, sliceMap);
+        if (entry is null)
+        {
+            return (block.Bbox, Math.Clamp((int)Math.Round(baseFont), 14, 48));
+        }
+
+        var bx = block.Bbox[0];
+        var by = block.Bbox[1];
+        var bw = block.Bbox[2];
+        var bh = block.Bbox[3];
+        var scale = entry.ScaleFactor > 0 ? entry.ScaleFactor : 1.0;
+
+        var maxW = Math.Max(1, entry.OriginalWidth);
+        var maxH = Math.Max(1, entry.OriginalHeight);
+        var pageX = Math.Clamp((int)Math.Round(bx / scale), 0, maxW - 1);
+        var pageY = Math.Clamp(entry.SourceYStart + (int)Math.Round((by - entry.SegmentYStart) / scale), 0, maxH - 1);
+        var pageW = Math.Clamp((int)Math.Round(bw / scale), 1, maxW - pageX);
+        var pageH = Math.Clamp((int)Math.Round(bh / scale), 1, maxH - pageY);
+        var fontSize = Math.Clamp((int)Math.Round(baseFont / scale), 14, 48);
+
+        return ([pageX, pageY, pageW, pageH], fontSize);
+    }
+
+    private static WorkerSliceMapEntry? FindSliceEntryForBlock(
+        int segmentIndex,
+        int[] bbox,
+        IReadOnlyList<WorkerSliceMapEntry> sliceMap)
+    {
+        var candidates = sliceMap.Where(e => e.SegmentIndex == segmentIndex).ToList();
+        if (candidates.Count == 0) return null;
+        if (candidates.Count == 1) return candidates[0];
+
+        var by = bbox[1];
+        var bh = Math.Max(1, bbox[3]);
+        var cy = by + bh / 2.0;
+
+        foreach (var entry in candidates)
+        {
+            if (cy >= entry.SegmentYStart && cy <= entry.SegmentYEnd)
+                return entry;
+        }
+
+        return candidates
+            .OrderByDescending(entry => Math.Min(by + bh, entry.SegmentYEnd) - Math.Max(by, entry.SegmentYStart))
+            .ThenBy(entry => Math.Abs(cy - (entry.SegmentYStart + entry.SegmentYEnd) / 2.0))
+            .First();
     }
 
     private async Task<TranslatePagesResponseDto> HandleCacheHitAsync(

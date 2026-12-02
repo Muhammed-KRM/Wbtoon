@@ -229,21 +229,42 @@ public sealed partial class BrowserProxyService(
             throw new ArgumentException("At least one image URL is required.", nameof(request));
 
         var urls = request.ImageUrls.Take(10).ToList();
-        var downloaded = new (byte[] Bytes, string ContentType)[urls.Count];
+        var downloaded = new (byte[] Bytes, string ContentType)?[urls.Count];
         using (var dlGate = new SemaphoreSlim(6, 6))
         {
             await Task.WhenAll(urls.Select(async (url, idx) =>
             {
                 await dlGate.WaitAsync(ct);
-                try { downloaded[idx] = await FetchRemoteImageAsync(url, request.PageUrl, ct); }
-                finally { dlGate.Release(); }
+                try
+                {
+                    downloaded[idx] = await FetchRemoteImageAsync(url, request.PageUrl, ct);
+                }
+                catch (OperationCanceledException) when (ct.IsCancellationRequested)
+                {
+                    throw;
+                }
+                catch (Exception ex) when (ex is not UnauthorizedAccessException)
+                {
+                    // Isolate single-image download failures so neighboring panels still translate.
+                    downloaded[idx] = null;
+                }
+                finally
+                {
+                    dlGate.Release();
+                }
             }));
         }
 
         var results = new StripOverlayResultDto[urls.Count];
         for (var i = 0; i < urls.Count; i++)
         {
-            var b64 = Convert.ToBase64String(downloaded[i].Bytes);
+            var item = downloaded[i];
+            if (item is null || item.Value.Bytes.Length == 0)
+            {
+                results[i] = new StripOverlayResultDto(urls[i], 0, 0, false, []);
+                continue;
+            }
+            var b64 = Convert.ToBase64String(item.Value.Bytes);
             var live = await translationService.TranslateLiveScreenAsync(
                 userId,
                 new LiveScreenTranslateRequestDto(b64, request.SourceLang, request.TargetLang, request.SeriesTitle),

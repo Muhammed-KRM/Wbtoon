@@ -265,6 +265,58 @@ public sealed class AiSettingsAndLlmTests
         Assert.True(result.IsValid);
     }
 
+    [Fact]
+    public async Task UnifiedLlmClient_FallsBackWhenPrimaryReturnsEmptyTranslations_AndParsesAlternateKeys()
+    {
+        var tracer = new SpyDiagnosticTracer();
+        var callCount = 0;
+
+        var handler = new StubHttpMessageHandler((_, _) =>
+        {
+            callCount++;
+            var content = callCount == 1
+                ? """{"translations":[]}"""
+                : """{"translations":[{"id":"b1","t":"Merhaba!"}]}""";
+
+            var body = JsonSerializer.Serialize(new
+            {
+                choices = new[]
+                {
+                    new
+                    {
+                        finish_reason = "stop",
+                        message = new { content }
+                    }
+                },
+                usage = new { prompt_tokens = 20, completion_tokens = 10 }
+            });
+            return Task.FromResult(new HttpResponseMessage(HttpStatusCode.OK)
+            {
+                Content = new StringContent(body, Encoding.UTF8, "application/json")
+            });
+        });
+
+        var settingsService = CreateSettingsService(new InMemoryAiProviderConfigStore(), new ConfigurationBuilder().Build(), handler);
+        var userId = Guid.NewGuid();
+        var seeded = await settingsService.GetSettingsAsync(userId);
+        var stages = seeded.Stages.ToDictionary(
+            kv => kv.Key,
+            kv => kv.Key == PipelineStageType.LiveLlm
+                ? kv.Value with { Provider = AiProviderNames.Antigravity, ModelId = "primary-fast", SecondaryProvider = AiProviderNames.Antigravity, SecondaryModelId = "backup-sonnet" }
+                : kv.Value);
+        await settingsService.UpdateSettingsAsync(userId, new UpdateAiProviderSettingsRequest(true, new Dictionary<string, ProviderEndpointUpdateDto>(), stages));
+
+        var client = new UnifiedLlmClient(settingsService, new StubHttpClientFactory(handler), tracer);
+        var result = await client.TranslateBatchAsync(new LlmTranslationRequest(
+            userId, Guid.NewGuid(), PipelineStageType.LiveLlm, [new("b1", "Hello!", "en")], "tr"));
+
+        Assert.Equal(2, callCount);
+        Assert.True(result.UsedFallbackProvider);
+        Assert.Equal("backup-sonnet", result.ModelUsed);
+        Assert.Single(result.Blocks);
+        Assert.Equal("Merhaba!", result.Blocks[0].TranslatedText);
+    }
+
     private static AiProviderSettingsService CreateSettingsService(
         IAiProviderConfigStore store,
         IConfiguration config,

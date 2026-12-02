@@ -98,4 +98,35 @@ describe('DOM visual Y-coordinate ranker & safety guard', () => {
     ]);
     expect(nonPages.length).toBe(2);
   });
+
+  it('captures unscrolled lazy-loaded (0x0) and data-src placeholder comic strips below the fold', () => {
+    const reader = document.getElementById('reader')!;
+    attachComicImage(reader, 'https://cdn.example/ch10/01.webp', 100, 800, 1400);
+
+    const lazyImg = document.createElement('img');
+    lazyImg.setAttribute('loading', 'lazy');
+    lazyImg.src = 'https://cdn.example/ch10/02.webp';
+    Object.defineProperty(lazyImg, 'naturalWidth', { value: 0 });
+    Object.defineProperty(lazyImg, 'naturalHeight', { value: 0 });
+    lazyImg.getBoundingClientRect = () =>
+      ({ top: 1500, left: 0, bottom: 1500, right: 0, width: 0, height: 0, x: 0, y: 1500, toJSON: () => ({}) }) as DOMRect;
+    reader.appendChild(lazyImg);
+
+    const dataSrcImg = document.createElement('img');
+    dataSrcImg.src = 'data:image/gif;base64,R0lGODlhAQABAIAAAAAAAP///yH5BAEAAAAALAAAAAABAAEAAAIBRAA7';
+    dataSrcImg.setAttribute('data-src', 'https://cdn.example/ch10/03.webp');
+    Object.defineProperty(dataSrcImg, 'naturalWidth', { value: 0 });
+    Object.defineProperty(dataSrcImg, 'naturalHeight', { value: 0 });
+    dataSrcImg.getBoundingClientRect = () =>
+      ({ top: 1500, left: 0, bottom: 1500, right: 0, width: 0, height: 0, x: 0, y: 1500, toJSON: () => ({}) }) as DOMRect;
+    reader.appendChild(dataSrcImg);
+
+    const ranked = rankVisibleStrips(document, undefined, 0, 0);
+    const comicPages = ranked.filter((r) => r.isComicPage);
+    expect(comicPages.map((r) => r.src)).toEqual([
+      'https://cdn.example/ch10/01.webp',
+      'https://cdn.example/ch10/02.webp',
+      'https://cdn.example/ch10/03.webp',
+    ]);
+  });
 });

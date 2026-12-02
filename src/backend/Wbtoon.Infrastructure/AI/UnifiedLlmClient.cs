@@ -297,6 +297,25 @@ public sealed partial class UnifiedLlmClient(
             throw new InvalidOperationException(msg);
         }
 
+        if (request.Blocks.Count > 0)
+        {
+            var requestedIds = request.Blocks.Select(b => b.Id).ToHashSet(StringComparer.Ordinal);
+            var matchedCount = parsedBlocks.Count(b =>
+                requestedIds.Contains(b.Id) && !string.IsNullOrWhiteSpace(b.TranslatedText));
+            var minRequired = request.Blocks.Count >= 3
+                ? (int)Math.Ceiling(request.Blocks.Count * 0.5)
+                : 1;
+
+            if (matchedCount < minRequired)
+            {
+                var msg = $"LLM returned insufficient translations ({matchedCount}/{request.Blocks.Count} matched blocks).";
+                tracer.RecordStep(new FunctionStepRecord(
+                    traceId, "Wbtoon.Infrastructure", nameof(UnifiedLlmClient), nameof(ParseCompletionPayload),
+                    new { request.Stage, provider, modelId }, new { finishReason }, new { error = msg }, latencyMs, Status: "Insufficient"));
+                throw new InvalidOperationException(msg);
+            }
+        }
+
         return new LlmTranslationResult(
             parsedBlocks, provider, modelId, usedFallback, retriedWithoutOptionalParams, tokensIn, tokensOut, latencyMs, finishReason, candidates);
     }
@@ -346,12 +365,13 @@ public sealed partial class UnifiedLlmClient(
 
             foreach (var item in arrayEl.EnumerateArray())
             {
-                var id = item.TryGetProperty("id", out var idEl) ? idEl.GetString() : null;
-                var text = item.TryGetProperty("translatedText", out var ttEl)
-                    ? ttEl.GetString()
-                    : (item.TryGetProperty("tr", out var trEl)
-                        ? trEl.GetString()
-                        : (item.TryGetProperty("text", out var tEl) ? tEl.GetString() : null));
+                string? id = null;
+                if (item.TryGetProperty("id", out var idEl))
+                {
+                    id = idEl.ValueKind == JsonValueKind.Number ? idEl.GetRawText() : idEl.GetString();
+                }
+
+                var text = GetFirstStringProperty(item, "translatedText", "tr", "text", "translation", "t");
 
                 if (string.IsNullOrWhiteSpace(id) || text is null)
                     continue;
@@ -396,14 +416,29 @@ public sealed partial class UnifiedLlmClient(
         _ => 0.3
     };
 
+    private static string? GetFirstStringProperty(JsonElement obj, params string[] names)
+    {
+        foreach (var name in names)
+        {
+            if (obj.TryGetProperty(name, out var prop) && prop.ValueKind == JsonValueKind.String)
+            {
+                var value = prop.GetString();
+                if (value is not null)
+                    return value;
+            }
+        }
+        return null;
+    }
+
     private static (string SystemPrompt, string UserPrompt) BuildPrompts(LlmTranslationRequest request)
     {
         if (request.Stage == PipelineStageType.LiveLlm)
         {
             var fastPrompt =
-                $"Fast webtoon translator to '{request.TargetLang}'. Return ONLY valid compact JSON: " +
-                "{\"translations\":[{\"id\":\"...\",\"tr\":\"...\"}]}. Keep exact ids. No commentary, no markdown.";
-            var compactBlocks = request.Blocks.Select(b => new { id = b.Id, t = b.SourceText });
+                $"Fast webtoon translator to '{request.TargetLang}'. Translate EVERY input item's 'src' text into '{request.TargetLang}' inside 'tr'. " +
+                "Return ONLY valid compact JSON: {\"translations\":[{\"id\":\"...\",\"tr\":\"...\"}]}. " +
+                "Keep exact ids. Never return an empty translations array and never leave text untranslated. No commentary, no markdown.";
+            var compactBlocks = request.Blocks.Select(b => new { id = b.Id, src = b.SourceText });
             return (fastPrompt, JsonSerializer.Serialize(new { lang = request.TargetLang, b = compactBlocks }, JsonOptions));
         }
 

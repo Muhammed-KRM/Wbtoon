@@ -31,6 +31,76 @@ public sealed class LiveScreenTranslateTests
         Assert.Equal(1, worker.AnalyzeCalls);
     }
 
+    [Fact]
+    public async Task TranslateLiveScreenAsync_MapsMultiSegmentCoordinatesToOriginalPageSpace()
+    {
+        var store = new InMemoryLiveStore();
+        var worker = new MultiSegmentLiveWorkerClient();
+        var llm = new FakeLiveLlmClient();
+        var tracer = new FakeLiveTracer();
+        var storage = new FakeLiveStorage();
+        var svc = new PageTranslationService(store, worker, llm, storage, tracer);
+
+        var req = new LiveScreenTranslateRequestDto(TinyPngBase64, "en", "tr", "TallStripTest");
+        var res = await svc.TranslateLiveScreenAsync(IAiProviderSettingsService.DefaultUserId, req);
+
+        Assert.Equal(800, res.Width);
+        Assert.Equal(6400, res.Height);
+        Assert.Single(res.Layers);
+        Assert.Equal([100, 3400, 200, 80], res.Layers[0].Bbox);
+    }
+
+    [Fact]
+    public async Task TranslateLiveScreenAsync_DoesNotPoisonCacheWhenLlmReturnsZeroBlocks()
+    {
+        var store = new InMemoryLiveStore();
+        var worker = new FakeLiveWorkerClient();
+        var llm = new EmptyLiveLlmClient();
+        var tracer = new FakeLiveTracer();
+        var storage = new FakeLiveStorage();
+        var svc = new PageTranslationService(store, worker, llm, storage, tracer);
+
+        var req = new LiveScreenTranslateRequestDto(TinyPngBase64, "en", "tr", "EmptyLlmTest", 999);
+        var first = await svc.TranslateLiveScreenAsync(IAiProviderSettingsService.DefaultUserId, req);
+        Assert.False(first.CacheHit);
+
+        var second = await svc.TranslateLiveScreenAsync(IAiProviderSettingsService.DefaultUserId, req);
+        Assert.False(second.CacheHit);
+        Assert.Equal(2, worker.AnalyzeCalls);
+    }
+
+    private sealed class EmptyLiveLlmClient : ILlmTranslationClient
+    {
+        public Task<LlmTranslationResult> TranslateBatchAsync(LlmTranslationRequest request, CancellationToken ct = default) =>
+            Task.FromResult(new LlmTranslationResult(
+                [], "antigravity", "gemini-3.5-flash-lite", false, false, 10, 0, 10, "stop"));
+    }
+
+    private sealed class MultiSegmentLiveWorkerClient : IAiWorkerClient
+    {
+        public Task<AiWorkerAnalyzeResponse> AnalyzeAsync(
+            Guid traceId, IReadOnlyList<string> pagesBase64, string sourceLang, string detectModel, string ocrModel, CancellationToken ct = default)
+        {
+            var block = new WorkerTextBlock(
+                "b1",
+                [new WorkerPoint2D(100, 200), new WorkerPoint2D(300, 200), new WorkerPoint2D(300, 280), new WorkerPoint2D(100, 280)],
+                [100, 200, 200, 80], null, "Hello!", "en", 0.99, 1, true, [255, 255, 255], 0.0, 16, SegmentIndex: 1);
+
+            var slice0 = new WorkerSliceMapEntry(0, 0, 0, 3200, 0, 3200, 1.0, 800, 6400);
+            var slice1 = new WorkerSliceMapEntry(1, 0, 3200, 6400, 0, 3200, 1.0, 800, 6400);
+            return Task.FromResult(new AiWorkerAnalyzeResponse(
+                traceId.ToString(), null, 800, 6400,
+                [new WorkerStitchedSegment(0, 800, 3200, 0, 3200, [slice0]), new WorkerStitchedSegment(1, 800, 3200, 3200, 6400, [slice1])],
+                [slice0, slice1],
+                [block], null, [], null, [], null));
+        }
+
+        public Task<AiWorkerRenderResponse> RenderAsync(
+            Guid traceId, IReadOnlyList<string> pagesBase64, IReadOnlyList<WorkerSliceMapEntry> sliceMap,
+            IReadOnlyList<WorkerTranslatedBlockInput> translatedBlocks, string inpaintModel, CancellationToken ct = default) =>
+            throw new NotSupportedException();
+    }
+
     private sealed class InMemoryLiveStore : IPageTranslationStore
     {
         private readonly Dictionary<string, ImageHashCache> _cache = [];

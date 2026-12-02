@@ -1,4 +1,56 @@
+import { normalizeAssetUrl } from '../../packages/universal-capture/src/image-filter';
 import type { LiveOverlayLayerDto, StripOverlayPayload, TranslatedStripPayload } from './types';
+
+function toCanonicalUrl(doc: Document, raw: string | null | undefined): string {
+  const trimmed = (raw || '').trim();
+  if (!trimmed) return '';
+  if (trimmed.startsWith('data:') || trimmed.startsWith('blob:')) return trimmed;
+  try {
+    return normalizeAssetUrl(new URL(trimmed, doc.baseURI || 'https://placeholder.local').href);
+  } catch {
+    return normalizeAssetUrl(trimmed);
+  }
+}
+
+function collectImgCandidateKeys(doc: Document, img: HTMLImageElement): string[] {
+  const attrs = [
+    img.getAttribute('data-wbtoon-original-src'),
+    img.currentSrc,
+    img.getAttribute('src'),
+    img.src,
+    img.getAttribute('data-src'),
+    img.getAttribute('data-lazy-src'),
+    img.getAttribute('data-original'),
+    img.getAttribute('data-url'),
+  ];
+  const keys: string[] = [];
+  const seen = new Set<string>();
+  for (const raw of attrs) {
+    if (!raw) continue;
+    const trimmed = raw.trim();
+    if (trimmed && !seen.has(trimmed)) {
+      seen.add(trimmed);
+      keys.push(trimmed);
+    }
+    const canon = toCanonicalUrl(doc, trimmed);
+    if (canon && !seen.has(canon)) {
+      seen.add(canon);
+      keys.push(canon);
+    }
+  }
+  return keys;
+}
+
+function indexByUrl<T extends { originalUrl: string }>(doc: Document, items: T[]): Map<string, T> {
+  const map = new Map<string, T>();
+  for (const item of items) {
+    if (!item.originalUrl) continue;
+    map.set(item.originalUrl, item);
+    const canon = toCanonicalUrl(doc, item.originalUrl);
+    if (canon) map.set(canon, item);
+  }
+  return map;
+}
 
 export interface DockHandlers {
   onAutoSweep: () => void;
@@ -42,24 +94,24 @@ export function applyTranslatedStripsInPlace(
   strips: TranslatedStripPayload[],
   showTranslated = true
 ): number {
-  const byUrl = new Map<string, TranslatedStripPayload>();
-  for (const s of strips) {
-    if (s.translatedDataUrl) {
-      byUrl.set(s.originalUrl, s);
-    }
-  }
-  if (byUrl.size === 0) return 0;
+  const withData = strips.filter((s) => Boolean(s.translatedDataUrl));
+  if (withData.length === 0) return 0;
+  const byUrl = indexByUrl(doc, withData);
 
   let applied = 0;
   const imgs = Array.from(doc.querySelectorAll('img'));
   for (const img of imgs) {
-    const origKey =
-      img.getAttribute('data-wbtoon-original-src') ||
-      img.currentSrc ||
-      img.getAttribute('src') ||
-      img.getAttribute('data-src') ||
-      '';
-    const match = byUrl.get(origKey);
+    const keys = collectImgCandidateKeys(doc, img);
+    let origKey = '';
+    let match: TranslatedStripPayload | undefined;
+    for (const k of keys) {
+      const found = byUrl.get(k);
+      if (found) {
+        origKey = k;
+        match = found;
+        break;
+      }
+    }
     if (!match || !match.translatedDataUrl) continue;
 
     if (!img.hasAttribute('data-wbtoon-original-src')) {
@@ -80,7 +132,7 @@ export function applyTranslatedStripsInPlace(
 }
 
 /**
- * Toggles every translated <img> on the page between Original and Turkish in 1 click.
+ * Toggles every translated <img> and Auto-Sweep / Instant CSS overlay between Original and Turkish.
  */
 export function toggleInPlaceTranslations(doc: Document, showTranslated: boolean): number {
   let count = 0;
@@ -103,6 +155,18 @@ export function toggleInPlaceTranslations(doc: Document, showTranslated: boolean
     }
     count++;
   }
+
+  for (const box of Array.from(doc.querySelectorAll('.wbtoon-strip-overlay-box'))) {
+    (box as HTMLElement).style.display = showTranslated ? 'block' : 'none';
+    count++;
+  }
+
+  const instantLayer = doc.getElementById(INSTANT_LAYER_ID);
+  if (instantLayer) {
+    instantLayer.style.display = showTranslated ? 'block' : 'none';
+    count++;
+  }
+
   return count;
 }
 
@@ -203,28 +267,28 @@ export function applyStripOverlaysInPlace(
   strips: StripOverlayPayload[],
   showTranslated = true
 ): number {
-  const byUrl = new Map<string, StripOverlayPayload>();
-  for (const s of strips) {
-    byUrl.set(s.originalUrl, s);
-  }
+  const byUrl = indexByUrl(doc, strips);
   let appliedStrips = 0;
   const imgs = Array.from(doc.querySelectorAll('img'));
 
   for (const img of imgs) {
-    const key =
-      img.getAttribute('data-wbtoon-original-src') ||
-      img.currentSrc ||
-      img.getAttribute('src') ||
-      img.getAttribute('data-src') ||
-      '';
-    const match = byUrl.get(key);
+    const keys = collectImgCandidateKeys(doc, img);
+    let match: StripOverlayPayload | undefined;
+    for (const k of keys) {
+      const found = byUrl.get(k);
+      if (found) {
+        match = found;
+        break;
+      }
+    }
     if (!match || !match.width || !match.height) continue;
 
     let wrap = img.parentElement as HTMLElement | null;
     if (!wrap || !wrap.classList.contains('wbtoon-img-overlay-wrap')) {
       const created = doc.createElement('div');
       created.className = 'wbtoon-img-overlay-wrap';
-      created.style.cssText = 'position:relative;display:block;width:100%;line-height:0;';
+      created.style.cssText =
+        'position:relative;display:block;width:fit-content;max-width:100%;margin-left:auto;margin-right:auto;line-height:0;';
       img.parentNode?.insertBefore(created, img);
       created.appendChild(img);
       wrap = created;
@@ -234,6 +298,18 @@ export function applyStripOverlaysInPlace(
     const box = doc.createElement('div');
     box.className = 'wbtoon-strip-overlay-box';
     box.style.cssText = `position:absolute;inset:0;pointer-events:none;z-index:20;display:${showTranslated ? 'block' : 'none'};`;
+
+    const syncBoxToImg = () => {
+      if (!box.isConnected) return;
+      if (img.offsetWidth > 0 && img.offsetHeight > 0) {
+        box.style.left = `${img.offsetLeft}px`;
+        box.style.top = `${img.offsetTop}px`;
+        box.style.width = `${img.offsetWidth}px`;
+        box.style.height = `${img.offsetHeight}px`;
+        box.style.right = 'auto';
+        box.style.bottom = 'auto';
+      }
+    };
 
     for (const layer of match.layers) {
       if (!layer.bbox || layer.bbox.length < 4 || !layer.translatedText?.trim()) continue;
@@ -274,6 +350,18 @@ export function applyStripOverlaysInPlace(
     }
 
     wrap.appendChild(box);
+    syncBoxToImg();
+    img.addEventListener('load', syncBoxToImg, { once: true });
+    if (typeof ResizeObserver !== 'undefined') {
+      const ro = new ResizeObserver(() => {
+        if (!box.isConnected) {
+          ro.disconnect();
+          return;
+        }
+        syncBoxToImg();
+      });
+      ro.observe(img);
+    }
     appliedStrips++;
   }
   return appliedStrips;
@@ -439,7 +527,7 @@ export function upsertFloatingDock(doc: Document, state: DockState, handlers: Do
     trBtn.disabled = state.translating;
   }
   if (toggleBtn) {
-    toggleBtn.style.display = state.hasTranslated ? 'inline-block' : 'none';
+    toggleBtn.style.display = state.hasTranslated || state.hasInstantOverlay ? 'inline-block' : 'none';
     toggleBtn.textContent = state.showingTranslated ? 'ORİJİNALE GEÇ' : 'TÜRKÇEYE GEÇ';
   }
   if (clearBtn) {

@@ -181,6 +181,47 @@ describe('Wbtoon Manifest V3 Browser Extension', () => {
     expect(document.querySelector('.wbtoon-strip-overlay-box')).toBeNull();
   });
 
+  it('matches lazy data-src images in applyStripOverlaysInPlace and toggles Auto-Sweep visibility', () => {
+    document.body.innerHTML = `
+      <main>
+        <img id="lazy1" src="data:image/gif;base64,R0lGODlhAQABAAAAACw=" data-src="https://cdn.example.com/ch1/02.webp" />
+      </main>
+    `;
+
+    const applied = applyStripOverlaysInPlace(document, [
+      {
+        originalUrl: 'https://cdn.example.com/ch1/02.webp',
+        width: 800,
+        height: 2000,
+        cacheHit: false,
+        layers: [
+          {
+            blockId: 'b2',
+            bbox: [100, 1400, 240, 120],
+            sourceText: 'LOOK OUT!',
+            translatedText: 'Dikkat et!',
+            fontSize: 20,
+            textColorHex: '#111111',
+            strokeColorHex: '#FFFFFF',
+          },
+        ],
+      },
+    ]);
+
+    expect(applied).toBe(1);
+    const box = document.querySelector('.wbtoon-strip-overlay-box') as HTMLDivElement;
+    expect(box).toBeTruthy();
+    expect(box.style.display).toBe('block');
+
+    const toggledOff = toggleInPlaceTranslations(document, false);
+    expect(toggledOff).toBe(1);
+    expect(box.style.display).toBe('none');
+
+    const toggledOn = toggleInPlaceTranslations(document, true);
+    expect(toggledOn).toBe(1);
+    expect(box.style.display).toBe('block');
+  });
+
   it('ranks comic strips via shared universal-capture engine', () => {
     document.body.innerHTML = `
       <div class="reader">
