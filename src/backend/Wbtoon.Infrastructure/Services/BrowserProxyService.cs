@@ -198,7 +198,9 @@ public sealed partial class BrowserProxyService(
                     request.Profile,
                     inputs,
                     request.JobId ?? Guid.NewGuid(),
-                    activeTrace),
+                    activeTrace,
+                    request.AppendToChapter,
+                    request.PageIndexOffset),
                 ct);
 
             sw.Stop();

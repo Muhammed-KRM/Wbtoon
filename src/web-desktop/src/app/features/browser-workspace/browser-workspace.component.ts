@@ -1137,6 +1137,8 @@ export class BrowserWorkspaceComponent implements OnInit, OnDestroy {
               sourceLang: this.sourceLang,
               targetLang: 'tr',
               profile: 'StudioQuality',
+              appendToChapter: cIdx > 0,
+              pageIndexOffset: pageOffset,
             })
           );
           if (this.streamRunCounter !== runId) break;

@@ -73,6 +73,7 @@ async function ensureContentScriptAndSend(tabId: number, msg: ContentCommandMess
 
 async function initPopup(): Promise<void> {
   const statusBox = $<HTMLDivElement>('statusBox');
+  const instantBtn = $<HTMLButtonElement>('instantBtn');
   const translateBtn = $<HTMLButtonElement>('translateBtn');
   const toggleBtn = $<HTMLButtonElement>('toggleBtn');
   const studioBtn = $<HTMLButtonElement>('studioBtn');
@@ -93,6 +94,26 @@ async function initPopup(): Promise<void> {
     const settings = readFormSettings();
     chrome.storage.local.set({ apiBaseUrl: settings.apiBaseUrl });
     checkApiHealth(settings.apiBaseUrl);
+  });
+
+  instantBtn.addEventListener('click', async () => {
+    const tab = await getActiveTab();
+    if (!tab?.id) {
+      statusBox.textContent = 'Aktif tarayıcı sekmesi bulunamadı.';
+      return;
+    }
+    const settings = readFormSettings();
+    chrome.storage.local.set(settings);
+    instantBtn.disabled = true;
+    statusBox.textContent = '⚡ Ekrandaki balonlar hızlıca çevriliyor (1–3 sn)...';
+
+    const resp = await ensureContentScriptAndSend(tab.id, {
+      type: 'WBTOON_INSTANT_SCREEN_CMD',
+      settings,
+    });
+    instantBtn.disabled = false;
+    statusBox.textContent =
+      resp?.message || 'Sayfaya enjekte edilemedi (chrome:// veya korumalı sistem sayfası olabilir).';
   });
 
   translateBtn.addEventListener('click', async () => {

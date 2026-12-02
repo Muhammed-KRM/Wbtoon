@@ -30,7 +30,9 @@ public sealed record TranslateRemoteImagesRequestDto(
     string SourceLang = "ko",
     string TargetLang = "tr",
     TranslationQualityProfile Profile = TranslationQualityProfile.StudioQuality,
-    Guid? JobId = null);
+    Guid? JobId = null,
+    bool AppendToChapter = false,
+    int PageIndexOffset = 0);
 
 public interface IBrowserProxyService
 {

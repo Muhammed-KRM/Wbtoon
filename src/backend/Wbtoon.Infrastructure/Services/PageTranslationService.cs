@@ -132,28 +132,95 @@ public sealed class PageTranslationService : IPageTranslationService
         if (string.IsNullOrWhiteSpace(request.ImageBase64))
             throw new ArgumentException("ImageBase64 is required for live screen translation.", nameof(request));
 
+        var activeTrace = traceId is { } t && t != Guid.Empty ? t : _tracer.StartTrace("PageTranslation.LiveOverlay", "live_overlay", userId);
         var rawBytes = DecodeBase64Image(request.ImageBase64);
-        await using var stream = new MemoryStream(rawBytes, writable: false);
-        var result = await TranslatePagesAsync(
-            new TranslatePagesRequest(
-                userId,
-                string.IsNullOrWhiteSpace(request.SeriesTitle) ? "LiveScreenOverlay" : request.SeriesTitle.Trim(),
-                1,
-                request.SourceLang,
-                request.TargetLang,
-                TranslationQualityProfile.LiveSpeed,
-                [new UploadedPageInput(0, "live_frame.png", "image/png", stream)],
-                Guid.NewGuid(),
-                traceId),
-            ct);
+        var sha256 = Convert.ToHexString(SHA256.HashData(rawBytes)).ToLowerInvariant();
+        var liveCacheKey = BuildCacheKey(sha256, request.SourceLang, request.TargetLang, TranslationQualityProfile.LiveSpeed);
 
-        var page = result.Pages.FirstOrDefault();
-        var layers = !string.IsNullOrWhiteSpace(page?.TextLayersJson)
-            ? JsonSerializer.Deserialize<List<WorkerTextLayerDto>>(page.TextLayersJson, JsonOptions) ?? []
-            : [];
+        var cached = await _store.GetCacheAsync(liveCacheKey, ct);
+        if (cached is not null)
+        {
+            await _store.TouchCacheHitAsync(liveCacheKey, DateTimeOffset.UtcNow, ct);
+            var cachedPayload = JsonSerializer.Deserialize<CachedChapterPayload>(cached.TranslatedBlocksJson, JsonOptions);
+            var cachedPage = cachedPayload?.Pages.FirstOrDefault();
+            var cachedLayers = !string.IsNullOrWhiteSpace(cachedPage?.TextLayersJson)
+                ? JsonSerializer.Deserialize<List<WorkerTextLayerDto>>(cachedPage.TextLayersJson, JsonOptions) ?? []
+                : [];
+            return new LiveScreenTranslateResponseDto(
+                activeTrace, CacheHit: true, sha256, cachedPage?.Width ?? 0, cachedPage?.Height ?? 0, cachedLayers);
+        }
 
-        return new LiveScreenTranslateResponseDto(
-            result.TraceId, result.CacheHit, page?.Sha256 ?? string.Empty, page?.Width ?? 0, page?.Height ?? 0, layers);
+        var cleanBase64 = Convert.ToBase64String(rawBytes);
+
+        // Zero-render instant mode: skip inpainting, PIL rendering, disk writes, and DB chapter writes.
+        // Only run fast OCR + LiveLlm and return lightweight JSON bubble overlays (~1.5-3s per screen).
+        var (detectModel, ocrModel, _) = await ResolveVisionModelsAsync(userId, ct);
+        var analyzeResult = await _aiWorker.AnalyzeAsync(activeTrace, [cleanBase64], request.SourceLang, detectModel, ocrModel, ct);
+        var detectedBlocks = analyzeResult.GetTextBlocks();
+        var orderedBlocks = detectedBlocks
+            .Where(b => !string.IsNullOrWhiteSpace(b.Text))
+            .OrderBy(b => b.ReadingOrder)
+            .ToList();
+
+        var dialogueInputs = orderedBlocks
+            .Select(b => new DialogueBlockInput(
+                b.Id,
+                b.Text,
+                string.IsNullOrWhiteSpace(b.Lang) || b.Lang == "unknown" ? request.SourceLang : b.Lang))
+            .ToList();
+
+        var llmResult = dialogueInputs.Count > 0
+            ? await _llmClient.TranslateBatchAsync(new LlmTranslationRequest(
+                userId, activeTrace, PipelineStageType.LiveLlm, dialogueInputs, request.TargetLang, null, request.SeriesTitle), ct)
+            : new LlmTranslationResult([], string.Empty, string.Empty, false, false, 0, 0, 0, "stop");
+
+        var translatedLookup = llmResult.Blocks.ToDictionary(b => b.Id, StringComparer.Ordinal);
+        var layers = new List<WorkerTextLayerDto>(orderedBlocks.Count);
+        foreach (var b in orderedBlocks)
+        {
+            translatedLookup.TryGetValue(b.Id, out var tr);
+            var bgR = b.BgRgb is { Length: >= 3 } ? Math.Clamp(b.BgRgb[0], 0, 255) : 255;
+            var bgG = b.BgRgb is { Length: >= 3 } ? Math.Clamp(b.BgRgb[1], 0, 255) : 255;
+            var bgB = b.BgRgb is { Length: >= 3 } ? Math.Clamp(b.BgRgb[2], 0, 255) : 255;
+            var bgLum = 0.2126 * bgR + 0.7152 * bgG + 0.0722 * bgB;
+            var fgHex = bgLum >= 140 ? "#111111" : "#FFFFFF";
+            var bgHex = $"#{bgR:X2}{bgG:X2}{bgB:X2}";
+            var fontSize = b.FontSizeHint.HasValue ? Math.Clamp((int)Math.Round(b.FontSizeHint.Value / 0.75), 14, 48) : 20;
+
+            layers.Add(new WorkerTextLayerDto(
+                BlockId: b.Id,
+                Bbox: b.Bbox,
+                SourceText: b.Text,
+                TranslatedText: tr?.TranslatedText ?? b.Text,
+                FontSize: fontSize,
+                TextColorHex: fgHex,
+                FontFamily: b.Style?.StyleArchetype ?? "dialogue_sans",
+                FontWeight: "bold",
+                IsItalic: b.Style?.IsItalic ?? false,
+                StrokeColorHex: bgHex,
+                ContainerType: b.Style?.ContainerType ?? "speech_bubble",
+                InpaintTier: "css_overlay"));
+        }
+
+        var firstSlice = analyzeResult.SliceMap.FirstOrDefault();
+        var width = firstSlice?.OriginalWidth ?? analyzeResult.NormalizedWidth;
+        var height = firstSlice?.OriginalHeight ?? analyzeResult.TotalHeight;
+
+        var cachedPageDto = new TranslatedPageResultDto(
+            0, sha256, string.Empty, null, JsonSerializer.Serialize(layers, JsonOptions), width, height);
+        await _store.UpsertCacheAsync(new ImageHashCache
+        {
+            CacheKey = liveCacheKey,
+            Sha256 = sha256,
+            SourceLang = request.SourceLang,
+            TargetLang = request.TargetLang,
+            DetectedBlocksJson = JsonSerializer.Serialize(detectedBlocks, JsonOptions),
+            TranslatedBlocksJson = JsonSerializer.Serialize(new CachedChapterPayload(llmResult.ModelUsed, layers.Count, [cachedPageDto]), JsonOptions),
+            RenderedStorageKey = string.Empty,
+            LastHitAt = DateTimeOffset.UtcNow
+        }, ct);
+
+        return new LiveScreenTranslateResponseDto(activeTrace, CacheHit: false, sha256, width, height, layers);
     }
 
     private async Task<TranslatePagesResponseDto> HandleCacheHitAsync(
@@ -166,7 +233,8 @@ public sealed class PageTranslationService : IPageTranslationService
             request.UserId, request.SeriesTitle, request.SourceLang, request.TargetLang, ct);
         var chapterId = await _store.PersistCompletedChapterAsync(new PersistChapterRecord(
             request.UserId, seriesInfo.SeriesId, Guid.NewGuid(), jobId, traceId, request.ChapterNumber,
-            request.SeriesTitle, request.SourceLang, request.TargetLang, request.Profile, payload?.ModelUsed ?? "ImageHashCache", pages), ct);
+            request.SeriesTitle, request.SourceLang, request.TargetLang, request.Profile, payload?.ModelUsed ?? "ImageHashCache", pages,
+            request.AppendToChapter, request.PageIndexOffset), ct);
 
         sw.Stop();
         _tracer.RecordStageTelemetry(new StageTelemetryRecord(
@@ -239,7 +307,8 @@ public sealed class PageTranslationService : IPageTranslationService
             orderedPages, pageHashes, seriesInfo, request.ChapterNumber, jobId, analyzeResult.SliceMap, renderInputs, renderResult, ct);
         var chapterId = await _store.PersistCompletedChapterAsync(new PersistChapterRecord(
             request.UserId, seriesInfo.SeriesId, Guid.NewGuid(), jobId, traceId, request.ChapterNumber,
-            request.SeriesTitle, request.SourceLang, request.TargetLang, request.Profile, llmResult.ModelUsed, pageResults), ct);
+            request.SeriesTitle, request.SourceLang, request.TargetLang, request.Profile, llmResult.ModelUsed, pageResults,
+            request.AppendToChapter, request.PageIndexOffset), ct);
 
         await _store.UpsertCacheAsync(new ImageHashCache
         {

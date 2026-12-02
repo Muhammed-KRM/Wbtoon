@@ -2,6 +2,8 @@ import { describe, expect, it, vi } from 'vitest';
 import { checkSafetyGate, rankVisibleStrips } from '../../packages/universal-capture/src/index';
 import {
   applyTranslatedStripsInPlace,
+  clearInstantScreenOverlay,
+  renderInstantScreenOverlay,
   splitProgressiveChunks,
   toggleInPlaceTranslations,
   upsertFloatingDock,
@@ -71,8 +73,10 @@ describe('Wbtoon Manifest V3 Browser Extension', () => {
 
   it('mounts isolated Shadow DOM floating dock and fires action callbacks', () => {
     document.body.innerHTML = '';
+    const onInstantScreen = vi.fn();
     const onTranslate = vi.fn();
     const onToggleMode = vi.fn();
+    const onClearOverlay = vi.fn();
     const onOpenLibrary = vi.fn();
 
     const host = upsertFloatingDock(
@@ -81,21 +85,57 @@ describe('Wbtoon Manifest V3 Browser Extension', () => {
         statusText: '3 / 22 sayfa Türkçeleştirildi',
         translating: false,
         hasTranslated: true,
+        hasInstantOverlay: true,
         showingTranslated: true,
         chapterId: 'ch-350',
       },
-      { onTranslate, onToggleMode, onOpenLibrary }
+      { onInstantScreen, onTranslate, onToggleMode, onClearOverlay, onOpenLibrary }
     );
 
     expect(host.shadowRoot).toBeTruthy();
     const shadow = host.shadowRoot!;
+    (shadow.querySelector('[data-action="instant"]') as HTMLButtonElement).click();
     (shadow.querySelector('[data-action="translate"]') as HTMLButtonElement).click();
     (shadow.querySelector('[data-action="toggle"]') as HTMLButtonElement).click();
+    (shadow.querySelector('[data-action="clear"]') as HTMLButtonElement).click();
     (shadow.querySelector('[data-action="library"]') as HTMLButtonElement).click();
 
+    expect(onInstantScreen).toHaveBeenCalledTimes(1);
     expect(onTranslate).toHaveBeenCalledTimes(1);
     expect(onToggleMode).toHaveBeenCalledTimes(1);
+    expect(onClearOverlay).toHaveBeenCalledTimes(1);
     expect(onOpenLibrary).toHaveBeenCalledTimes(1);
+  });
+
+  it('renders and clears Instant Screen CSS bubble overlays scaled to viewport', () => {
+    document.body.innerHTML = '';
+    const count = renderInstantScreenOverlay(
+      document,
+      [
+        {
+          blockId: 'b1',
+          bbox: [200, 100, 300, 120],
+          sourceText: "HUH? WHAT'S THIS?",
+          translatedText: 'Ha? Bu da ne?',
+          fontSize: 22,
+          textColorHex: '#111111',
+          strokeColorHex: '#FFFFFF',
+        },
+      ],
+      1280,
+      720,
+      0,
+      400,
+      1280,
+      720
+    );
+    expect(count).toBe(1);
+    const patch = document.querySelector('.wbtoon-instant-patch') as HTMLDivElement;
+    expect(patch).toBeTruthy();
+    expect(patch.textContent).toBe('HA? BU DA NE?');
+
+    clearInstantScreenOverlay(document);
+    expect(document.querySelector('.wbtoon-instant-patch')).toBeNull();
   });
 
   it('ranks comic strips via shared universal-capture engine', () => {

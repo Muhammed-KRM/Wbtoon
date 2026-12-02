@@ -1,6 +1,9 @@
 import type {
   HealthCheckRequestMessage,
   HealthCheckResponseMessage,
+  InstantScreenRequestMessage,
+  InstantScreenResponseMessage,
+  LiveOverlayLayerDto,
   TranslateChunkRequestMessage,
   TranslateChunkResponseMessage,
   TranslatedStripPayload,
@@ -11,12 +14,21 @@ declare const chrome: {
     onMessage: {
       addListener: (
         fn: (
-          msg: TranslateChunkRequestMessage | HealthCheckRequestMessage,
-          sender: unknown,
-          sendResponse: (resp: TranslateChunkResponseMessage | HealthCheckResponseMessage) => void
+          msg: TranslateChunkRequestMessage | HealthCheckRequestMessage | InstantScreenRequestMessage,
+          sender: { tab?: { windowId?: number } },
+          sendResponse: (
+            resp: TranslateChunkResponseMessage | HealthCheckResponseMessage | InstantScreenResponseMessage
+          ) => void
         ) => boolean | void
       ) => void;
     };
+  };
+  tabs?: {
+    captureVisibleTab: (
+      windowId: number | null,
+      options: { format: 'jpeg' | 'png'; quality?: number },
+      cb: (dataUrl?: string) => void
+    ) => void;
   };
 };
 
@@ -87,6 +99,8 @@ async function handleTranslateChunk(msg: TranslateChunkRequestMessage): Promise<
         sourceLang: msg.sourceLang,
         targetLang: msg.targetLang,
         profile: msg.profile,
+        appendToChapter: msg.appendToChapter ?? false,
+        pageIndexOffset: msg.pageIndexOffset ?? 0,
       }),
     });
 
@@ -133,14 +147,74 @@ async function handleTranslateChunk(msg: TranslateChunkRequestMessage): Promise<
   }
 }
 
+async function handleInstantScreen(
+  msg: InstantScreenRequestMessage,
+  windowId?: number
+): Promise<InstantScreenResponseMessage> {
+  const base = msg.apiBaseUrl.replace(/\/+$/, '');
+  if (!isAllowedLocalApi(base)) {
+    return { ok: false, error: 'Sadece yerel 127.0.0.1 / localhost API adreslerine izin verilir.' };
+  }
+  if (!chrome.tabs?.captureVisibleTab) {
+    return { ok: false, error: 'Tarayıcı ekran yakalama API desteği bulunamadı.' };
+  }
+
+  try {
+    const dataUrl = await new Promise<string>((resolve, reject) => {
+      chrome.tabs!.captureVisibleTab(windowId ?? null, { format: 'jpeg', quality: 85 }, (captured) => {
+        if (!captured) reject(new Error('Ekran görüntüsü alınamadı (aktif sekme izni gerekli).'));
+        else resolve(captured);
+      });
+    });
+
+    const resp = await fetch(`${base}/api/v1/translate/live`, {
+      method: 'POST',
+      headers: {
+        'Content-Type': 'application/json',
+        'X-Wbtoon-Client': 'browser-extension-instant',
+      },
+      body: JSON.stringify({
+        imageBase64: dataUrl,
+        sourceLang: msg.sourceLang,
+        targetLang: msg.targetLang,
+        seriesTitle: msg.seriesTitle,
+      }),
+    });
+
+    if (!resp.ok) {
+      let detail = `HTTP ${resp.status}`;
+      try {
+        const errBody = (await resp.json()) as { error?: string; message?: string };
+        detail = errBody.error || errBody.message || detail;
+      } catch {
+        // ignore
+      }
+      return { ok: false, error: detail };
+    }
+
+    const data = (await resp.json()) as {
+      width: number;
+      height: number;
+      layers: LiveOverlayLayerDto[];
+    };
+    return { ok: true, width: data.width, height: data.height, layers: data.layers ?? [] };
+  } catch (err) {
+    return { ok: false, error: err instanceof Error ? err.message : 'Anlık ekran çevirisi başarısız.' };
+  }
+}
+
 if (typeof chrome !== 'undefined' && chrome.runtime?.onMessage) {
-  chrome.runtime.onMessage.addListener((msg, _sender, sendResponse) => {
+  chrome.runtime.onMessage.addListener((msg, sender, sendResponse) => {
     if (msg.type === 'WBTOON_CHECK_HEALTH') {
       void handleHealthCheck(msg).then(sendResponse);
       return true;
     }
     if (msg.type === 'WBTOON_TRANSLATE_CHUNK') {
       void handleTranslateChunk(msg).then(sendResponse);
+      return true;
+    }
+    if (msg.type === 'WBTOON_INSTANT_SCREEN') {
+      void handleInstantScreen(msg, sender?.tab?.windowId).then(sendResponse);
       return true;
     }
     return false;

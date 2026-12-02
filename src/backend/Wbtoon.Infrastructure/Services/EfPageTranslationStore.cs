@@ -88,6 +88,9 @@ internal sealed class EfPageTranslationStore(AppDbContext db) : IPageTranslation
             .Include(c => c.Pages)
             .FirstOrDefaultAsync(c => c.SeriesId == record.SeriesId && c.ChapterNumber == record.ChapterNumber, ct);
 
+        var baseOffset = Math.Max(0, record.PageIndexOffset);
+        var incomingIndices = record.Pages.Select(p => baseOffset + p.PageIndex).ToHashSet();
+
         if (chapter is null)
         {
             chapter = new Chapter
@@ -100,6 +103,15 @@ internal sealed class EfPageTranslationStore(AppDbContext db) : IPageTranslation
                 TotalPages = record.Pages.Count
             };
             db.Chapters.Add(chapter);
+        }
+        else if (record.AppendToChapter)
+        {
+            chapter.Status = JobStatus.Completed;
+            var colliding = chapter.Pages.Where(p => incomingIndices.Contains(p.PageIndex)).ToList();
+            if (colliding.Count > 0)
+                db.ChapterPages.RemoveRange(colliding);
+            var remainingCount = chapter.Pages.Count - colliding.Count;
+            chapter.TotalPages = remainingCount + record.Pages.Count;
         }
         else
         {
@@ -115,7 +127,7 @@ internal sealed class EfPageTranslationStore(AppDbContext db) : IPageTranslation
             {
                 Id = Guid.NewGuid(),
                 ChapterId = chapter.Id,
-                PageIndex = p.PageIndex,
+                PageIndex = baseOffset + p.PageIndex,
                 Sha256 = p.Sha256,
                 Width = p.Width,
                 Height = p.Height,

@@ -28,6 +28,35 @@ export interface TranslateChunkRequestMessage {
   sourceLang: string;
   targetLang: string;
   profile: string;
+  appendToChapter?: boolean;
+  pageIndexOffset?: number;
+}
+
+export interface LiveOverlayLayerDto {
+  blockId: string;
+  bbox: number[];
+  sourceText: string;
+  translatedText: string;
+  fontSize: number;
+  textColorHex: string;
+  strokeColorHex?: string | null;
+  containerType?: string;
+}
+
+export interface InstantScreenRequestMessage {
+  type: 'WBTOON_INSTANT_SCREEN';
+  apiBaseUrl: string;
+  sourceLang: string;
+  targetLang: string;
+  seriesTitle: string;
+}
+
+export interface InstantScreenResponseMessage {
+  ok: boolean;
+  width?: number;
+  height?: number;
+  layers?: LiveOverlayLayerDto[];
+  error?: string;
 }
 
 export interface TranslatedStripPayload {
@@ -57,7 +86,7 @@ export interface HealthCheckResponseMessage {
 }
 
 export interface ContentCommandMessage {
-  type: 'WBTOON_START_TRANSLATE' | 'WBTOON_TOGGLE_MODE' | 'WBTOON_GET_STATUS';
+  type: 'WBTOON_START_TRANSLATE' | 'WBTOON_INSTANT_SCREEN_CMD' | 'WBTOON_CLEAR_OVERLAY' | 'WBTOON_TOGGLE_MODE' | 'WBTOON_GET_STATUS';
   settings?: Partial<ExtensionSettings>;
 }
 

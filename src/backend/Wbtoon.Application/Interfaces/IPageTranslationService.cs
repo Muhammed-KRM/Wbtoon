@@ -17,7 +17,9 @@ public sealed record TranslatePagesRequest(
     TranslationQualityProfile Profile,
     IReadOnlyList<UploadedPageInput> Pages,
     Guid? JobId = null,
-    Guid? TraceId = null);
+    Guid? TraceId = null,
+    bool AppendToChapter = false,
+    int PageIndexOffset = 0);
 
 public sealed record TranslatedPageResultDto(
     int PageIndex,
@@ -75,7 +77,9 @@ public sealed record PersistChapterRecord(
     string TargetLang,
     TranslationQualityProfile Profile,
     string? ModelUsed,
-    IReadOnlyList<TranslatedPageResultDto> Pages);
+    IReadOnlyList<TranslatedPageResultDto> Pages,
+    bool AppendToChapter = false,
+    int PageIndexOffset = 0);
 
 public sealed record SeriesStorageInfo(
     Guid SeriesId,

@@ -1,6 +1,9 @@
 import { checkSafetyGate, rankVisibleStrips } from '../../packages/universal-capture/src/index';
 import {
   applyTranslatedStripsInPlace,
+  clearInstantScreenOverlay,
+  renderInstantScreenOverlay,
+  setFloatingDockVisible,
   splitProgressiveChunks,
   toggleInPlaceTranslations,
   upsertFloatingDock,
@@ -10,6 +13,8 @@ import {
   ContentStatusResponse,
   DEFAULT_EXTENSION_SETTINGS,
   ExtensionSettings,
+  InstantScreenRequestMessage,
+  InstantScreenResponseMessage,
   TranslateChunkRequestMessage,
   TranslateChunkResponseMessage,
 } from './types';
@@ -34,6 +39,7 @@ interface RuntimeState {
   state: ContentStatusResponse['state'];
   totalPages: number;
   translatedPages: number;
+  hasInstantOverlay: boolean;
   showingTranslated: boolean;
   chapterId: string | null;
   message: string;
@@ -45,9 +51,10 @@ const runtimeState: RuntimeState = {
   state: 'idle',
   totalPages: 0,
   translatedPages: 0,
+  hasInstantOverlay: false,
   showingTranslated: true,
   chapterId: null,
-  message: 'Bölümü yerinde Türkçeye çevirmek için butona bas.',
+  message: '⚡ Ekranı Çevir (1-3 sn, Alt+T) veya Tam Bölüm seç.',
   errorText: null,
   settings: { ...DEFAULT_EXTENSION_SETTINGS },
 };
@@ -59,7 +66,9 @@ function inferSeriesAndChapterFromPage(): { seriesTitle: string; chapterNumber: 
   return { seriesTitle: rawTitle || 'Webtoon Seri', chapterNumber };
 }
 
-function sendBackgroundMessage<TRes>(payload: TranslateChunkRequestMessage): Promise<TRes> {
+function sendBackgroundMessage<TRes>(
+  payload: TranslateChunkRequestMessage | InstantScreenRequestMessage
+): Promise<TRes> {
   return new Promise((resolve, reject) => {
     chrome.runtime.sendMessage(payload, (resp) => {
       if (!resp) {
@@ -78,13 +87,21 @@ function renderDock(): void {
       statusText: runtimeState.message,
       translating: runtimeState.state === 'translating',
       hasTranslated: runtimeState.translatedPages > 0,
+      hasInstantOverlay: runtimeState.hasInstantOverlay,
       showingTranslated: runtimeState.showingTranslated,
       chapterId: runtimeState.chapterId,
       errorText: runtimeState.errorText,
     },
     {
+      onInstantScreen: () => void runInstantScreenTranslation(),
       onTranslate: () => void runInPlaceTranslation(),
       onToggleMode: () => toggleDisplayMode(),
+      onClearOverlay: () => {
+        clearInstantScreenOverlay(document);
+        runtimeState.hasInstantOverlay = false;
+        runtimeState.message = 'Anlık ekran katmanı temizlendi.';
+        renderDock();
+      },
       onOpenLibrary: () => {
         if (!runtimeState.chapterId) return;
         const base = runtimeState.settings.webAppUrl.replace(/\/+$/, '');
@@ -92,6 +109,78 @@ function renderDock(): void {
       },
     }
   );
+}
+
+export async function runInstantScreenTranslation(
+  overrideSettings?: Partial<ExtensionSettings>
+): Promise<ContentStatusResponse> {
+  if (runtimeState.state === 'translating') return snapshotStatus();
+  if (overrideSettings) {
+    runtimeState.settings = { ...runtimeState.settings, ...overrideSettings };
+  }
+
+  const safety = checkSafetyGate(document);
+  if (safety.blocked) {
+    runtimeState.state = 'blocked';
+    runtimeState.errorText = safety.detail || 'Güvenlik doğrulama kapısı algılandı.';
+    runtimeState.message = 'Önce doğrulamayı tamamla, sonra tekrar dene.';
+    renderDock();
+    return snapshotStatus();
+  }
+
+  runtimeState.state = 'translating';
+  runtimeState.errorText = null;
+  runtimeState.message = '⚡ Ekrandaki balonlar hızlıca çevriliyor...';
+  renderDock();
+
+  const sx = window.scrollX;
+  const sy = window.scrollY;
+  const vw = window.innerWidth;
+  const vh = window.innerHeight;
+  const inferred = inferSeriesAndChapterFromPage();
+
+  try {
+    setFloatingDockVisible(document, false);
+    await new Promise((r) => setTimeout(r, 40));
+    const resp = await sendBackgroundMessage<InstantScreenResponseMessage>({
+      type: 'WBTOON_INSTANT_SCREEN',
+      apiBaseUrl: runtimeState.settings.apiBaseUrl,
+      sourceLang: runtimeState.settings.sourceLang,
+      targetLang: runtimeState.settings.targetLang,
+      seriesTitle: runtimeState.settings.seriesTitle.trim() || inferred.seriesTitle,
+    });
+    setFloatingDockVisible(document, true);
+
+    if (!resp.ok || !resp.layers) {
+      throw new Error(resp.error || 'Anlık ekran çevirisi başarısız.');
+    }
+
+    const count = renderInstantScreenOverlay(
+      document,
+      resp.layers,
+      resp.width || vw,
+      resp.height || vh,
+      sx,
+      sy,
+      vw,
+      vh
+    );
+    runtimeState.hasInstantOverlay = count > 0 || runtimeState.hasInstantOverlay;
+    runtimeState.state = 'ready';
+    runtimeState.message =
+      count > 0
+        ? `⚡ ${count} balon anında Türkçeleştirildi! Kaydırıp tekrar Alt+T basabilirsin.`
+        : 'Bu ekranda konuşma balonu bulunamadı; biraz kaydırıp tekrar dene.';
+    renderDock();
+  } catch (err) {
+    setFloatingDockVisible(document, true);
+    runtimeState.state = 'error';
+    runtimeState.errorText = err instanceof Error ? err.message : 'Anlık ekran çevirisi başarısız.';
+    runtimeState.message = 'Yerel Wbtoon API (127.0.0.1:5301) çalışıyor mu kontrol et.';
+    renderDock();
+  }
+
+  return snapshotStatus();
 }
 
 export function toggleDisplayMode(): ContentStatusResponse {
@@ -160,6 +249,8 @@ export async function runInPlaceTranslation(overrideSettings?: Partial<Extension
         sourceLang: runtimeState.settings.sourceLang,
         targetLang: runtimeState.settings.targetLang,
         profile: runtimeState.settings.profile,
+        appendToChapter: i > 0,
+        pageIndexOffset: runtimeState.translatedPages,
       });
 
       if (!resp.ok || !resp.strips) {
@@ -224,10 +315,29 @@ if (typeof window !== 'undefined' && typeof chrome !== 'undefined' && chrome.run
       sendResponse(toggleDisplayMode());
       return false;
     }
+    if (msg.type === 'WBTOON_CLEAR_OVERLAY') {
+      clearInstantScreenOverlay(document);
+      runtimeState.hasInstantOverlay = false;
+      runtimeState.message = 'Anlık ekran katmanı temizlendi.';
+      renderDock();
+      sendResponse(snapshotStatus());
+      return false;
+    }
+    if (msg.type === 'WBTOON_INSTANT_SCREEN_CMD') {
+      void runInstantScreenTranslation(msg.settings).then((status) => sendResponse(status));
+      return true;
+    }
     if (msg.type === 'WBTOON_START_TRANSLATE') {
       void runInPlaceTranslation(msg.settings).then((status) => sendResponse(status));
       return true;
     }
     return false;
+  });
+
+  window.addEventListener('keydown', (ev) => {
+    if (ev.altKey && !ev.ctrlKey && !ev.metaKey && ev.key.toLowerCase() === 't') {
+      ev.preventDefault();
+      void runInstantScreenTranslation();
+    }
   });
 }

@@ -1,8 +1,10 @@
-import type { TranslatedStripPayload } from './types';
+import type { LiveOverlayLayerDto, TranslatedStripPayload } from './types';
 
 export interface DockHandlers {
+  onInstantScreen: () => void;
   onTranslate: () => void;
   onToggleMode: () => void;
+  onClearOverlay: () => void;
   onOpenLibrary: () => void;
 }
 
@@ -10,6 +12,7 @@ export interface DockState {
   statusText: string;
   translating: boolean;
   hasTranslated: boolean;
+  hasInstantOverlay: boolean;
   showingTranslated: boolean;
   chapterId: string | null;
   errorText?: string | null;
@@ -103,6 +106,96 @@ export function toggleInPlaceTranslations(doc: Document, showTranslated: boolean
 }
 
 const DOCK_HOST_ID = 'wbtoon-ext-dock-host';
+const INSTANT_LAYER_ID = 'wbtoon-instant-overlay-layer';
+
+function toTurkishUpper(text: string): string {
+  return text.replace(/i/g, 'İ').replace(/ı/g, 'I').toUpperCase();
+}
+
+/**
+ * Renders fast CSS speech-bubble patches directly over the visible viewport (zero image re-render).
+ * Anchored in document coordinates (scrollX/scrollY) so patches stay glued to bubbles while scrolling!
+ */
+export function renderInstantScreenOverlay(
+  doc: Document,
+  layers: LiveOverlayLayerDto[],
+  imgWidth: number,
+  imgHeight: number,
+  scrollX = 0,
+  scrollY = 0,
+  viewportW = 1280,
+  viewportH = 720
+): number {
+  let root = doc.getElementById(INSTANT_LAYER_ID);
+  if (!root) {
+    root = doc.createElement('div');
+    root.id = INSTANT_LAYER_ID;
+    root.style.cssText = 'position:absolute;top:0;left:0;width:0;height:0;pointer-events:none;z-index:2147483640;';
+    doc.body.appendChild(root);
+  }
+
+  const scaleX = imgWidth > 0 ? viewportW / imgWidth : 1;
+  const scaleY = imgHeight > 0 ? viewportH / imgHeight : 1;
+  let rendered = 0;
+
+  for (const layer of layers) {
+    if (!layer.bbox || layer.bbox.length < 4 || !layer.translatedText?.trim()) continue;
+    const [bx, by, bw, bh] = layer.bbox;
+    const padX = Math.max(6, Math.round(bw * 0.08));
+    const padY = Math.max(5, Math.round(bh * 0.08));
+    const left = Math.round(scrollX + (bx - padX) * scaleX);
+    const top = Math.round(scrollY + (by - padY) * scaleY);
+    const width = Math.max(36, Math.round((bw + padX * 2) * scaleX));
+    const height = Math.max(24, Math.round((bh + padY * 2) * scaleY));
+
+    const patch = doc.createElement('div');
+    patch.className = 'wbtoon-instant-patch';
+    patch.setAttribute('data-wbtoon-block', layer.blockId);
+    const bgHex = layer.strokeColorHex || '#FFFFFF';
+    const fgHex = layer.textColorHex || '#111111';
+    const baseFontPx = Math.max(11, Math.min(26, Math.round((layer.fontSize || 18) * scaleY * 0.78)));
+
+    patch.style.cssText = [
+      'position:absolute',
+      `left:${left}px`,
+      `top:${top}px`,
+      `width:${width}px`,
+      `min-height:${height}px`,
+      `background:${bgHex}`,
+      `color:${fgHex}`,
+      'border-radius:14px',
+      'padding:4px 7px',
+      'box-sizing:border-box',
+      'display:flex',
+      'align-items:center',
+      'justify-content:center',
+      'text-align:center',
+      'font-family:"Comic Sans MS","Balsamiq Sans","Segoe UI",sans-serif',
+      'font-weight:800',
+      `font-size:${baseFontPx}px`,
+      'line-height:1.15',
+      'box-shadow:0 0 8px rgba(0,0,0,0.08)',
+      'overflow-wrap:break-word',
+      'pointer-events:none',
+    ].join(';');
+
+    patch.textContent = toTurkishUpper(layer.translatedText.trim());
+    root.appendChild(patch);
+    rendered++;
+  }
+  return rendered;
+}
+
+export function clearInstantScreenOverlay(doc: Document): void {
+  doc.getElementById(INSTANT_LAYER_ID)?.remove();
+}
+
+export function setFloatingDockVisible(doc: Document, visible: boolean): void {
+  const host = doc.getElementById(DOCK_HOST_ID);
+  if (host) {
+    host.style.visibility = visible ? 'visible' : 'hidden';
+  }
+}
 
 /**
  * Mounts or updates the isolated Shadow DOM 60-30-10 Sharp Retro control dock.
@@ -194,15 +287,19 @@ export function upsertFloatingDock(doc: Document, state: DockState, handlers: Do
         <div class="status" data-role="status"></div>
         <div class="err" data-role="error" style="display:none"></div>
         <div class="row">
-          <button type="button" class="primary" data-action="translate">WB // BÖLÜMÜ ÇEVİR</button>
+          <button type="button" class="primary" data-action="instant">⚡ EKRANI ÇEVİR (Alt+T)</button>
+          <button type="button" data-action="translate">TAM BÖLÜM</button>
           <button type="button" data-action="toggle" style="display:none">ORİJİNAL ↔ TÜRKÇE</button>
-          <button type="button" data-action="library" style="display:none">KÜTÜPHANEDE AÇ</button>
+          <button type="button" data-action="clear" style="display:none">TEMİZLE</button>
+          <button type="button" data-action="library" style="display:none">KÜTÜPHANE</button>
         </div>
       </div>
     `;
 
+    shadow.querySelector('[data-action="instant"]')?.addEventListener('click', () => handlers.onInstantScreen());
     shadow.querySelector('[data-action="translate"]')?.addEventListener('click', () => handlers.onTranslate());
     shadow.querySelector('[data-action="toggle"]')?.addEventListener('click', () => handlers.onToggleMode());
+    shadow.querySelector('[data-action="clear"]')?.addEventListener('click', () => handlers.onClearOverlay());
     shadow.querySelector('[data-action="library"]')?.addEventListener('click', () => handlers.onOpenLibrary());
     doc.body.appendChild(host);
   } else {
@@ -212,12 +309,22 @@ export function upsertFloatingDock(doc: Document, state: DockState, handlers: Do
   const badge = shadow.querySelector('[data-role="badge"]') as HTMLElement | null;
   const statusEl = shadow.querySelector('[data-role="status"]') as HTMLElement | null;
   const errEl = shadow.querySelector('[data-role="error"]') as HTMLElement | null;
+  const instantBtn = shadow.querySelector('[data-action="instant"]') as HTMLButtonElement | null;
   const trBtn = shadow.querySelector('[data-action="translate"]') as HTMLButtonElement | null;
   const toggleBtn = shadow.querySelector('[data-action="toggle"]') as HTMLButtonElement | null;
+  const clearBtn = shadow.querySelector('[data-action="clear"]') as HTMLButtonElement | null;
   const libBtn = shadow.querySelector('[data-action="library"]') as HTMLButtonElement | null;
 
   if (badge) {
-    badge.textContent = state.translating ? 'ÇEVRİLİYOR' : state.hasTranslated ? (state.showingTranslated ? 'TÜRKÇE' : 'ORİJİNAL') : 'HAZIR';
+    badge.textContent = state.translating
+      ? 'ÇEVRİLİYOR'
+      : state.hasInstantOverlay
+        ? 'ANLIK'
+        : state.hasTranslated
+          ? state.showingTranslated
+            ? 'TÜRKÇE'
+            : 'ORİJİNAL'
+          : 'HAZIR';
   }
   if (statusEl) statusEl.textContent = state.statusText;
   if (errEl) {
@@ -229,13 +336,19 @@ export function upsertFloatingDock(doc: Document, state: DockState, handlers: Do
       errEl.textContent = '';
     }
   }
+  if (instantBtn) {
+    instantBtn.disabled = state.translating;
+    instantBtn.textContent = state.translating ? 'ÇEVRİLİYOR...' : '⚡ EKRANI ÇEVİR (Alt+T)';
+  }
   if (trBtn) {
     trBtn.disabled = state.translating;
-    trBtn.textContent = state.translating ? 'ÇEVRİLİYOR...' : 'WB // BÖLÜMÜ ÇEVİR';
   }
   if (toggleBtn) {
     toggleBtn.style.display = state.hasTranslated ? 'inline-block' : 'none';
     toggleBtn.textContent = state.showingTranslated ? 'ORİJİNALE GEÇ' : 'TÜRKÇEYE GEÇ';
+  }
+  if (clearBtn) {
+    clearBtn.style.display = state.hasInstantOverlay ? 'inline-block' : 'none';
   }
   if (libBtn) {
     libBtn.style.display = state.chapterId ? 'inline-block' : 'none';

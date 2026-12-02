@@ -146,6 +146,8 @@ export interface TranslateRemoteImagesRequestDto {
   targetLang: string;
   profile: TranslationQualityProfile;
   jobId?: string;
+  appendToChapter?: boolean;
+  pageIndexOffset?: number;
 }
 
 export interface BrowserSessionOpenRequestDto {
