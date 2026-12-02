@@ -15,14 +15,14 @@ TURKISH_SAMPLE_CHARS = "ğĞüÜşŞıİöÖçÇ"
 _FONTS_DIR = Path(__file__).resolve().parent.parent / "fonts"
 
 _ARCHETYPE_PREFERENCES: dict[str, tuple[str, ...]] = {
-    "dialogue_sans": ("Nunito-Bold.ttf", "BalsamiqSans-Regular.ttf", "segoeui.ttf", "DejaVuSans.ttf"),
-    "shout_action": ("Rubik-Black.ttf", "Kanit-Black.ttf", "BalsamiqSans-Bold.ttf", "segoeuib.ttf", "DejaVuSans-Bold.ttf"),
-    "thought_italic": ("Nunito-Italic.ttf", "Caveat-Bold.ttf", "segoeuii.ttf", "DejaVuSans-Oblique.ttf"),
-    "handwritten_casual": ("PatrickHand-Regular.ttf", "Caveat-Bold.ttf", "ShantellSans-Medium.ttf", "segoeui.ttf"),
-    "narration_serif": ("CrimsonPro-SemiBold.ttf", "georgia.ttf", "DejaVuSerif.ttf"),
-    "system_ui": ("ChakraPetch-SemiBold.ttf", "ChakraPetch-Bold.ttf", "consola.ttf", "DejaVuSansMono.ttf"),
+    "dialogue_sans": ("BalsamiqSans-Bold.ttf", "BalsamiqSans-Regular.ttf", "Nunito-Bold.ttf", "segoeui.ttf", "DejaVuSans.ttf"),
+    "shout_action": ("Rubik-Black.ttf", "Anton-Regular.ttf", "Kanit-Black.ttf", "BalsamiqSans-Bold.ttf", "segoeuib.ttf", "DejaVuSans-Bold.ttf"),
+    "thought_italic": ("PatrickHand-Regular.ttf", "ShantellSans-Medium.ttf", "Nunito-Italic.ttf", "Caveat-Bold.ttf", "segoeuii.ttf", "DejaVuSans-Oblique.ttf"),
+    "handwritten_casual": ("PatrickHand-Regular.ttf", "ShantellSans-Medium.ttf", "Caveat-Bold.ttf", "segoeui.ttf"),
+    "narration_serif": ("BalsamiqSans-Bold.ttf", "CrimsonPro-SemiBold.ttf", "georgia.ttf", "DejaVuSerif.ttf"),
+    "system_ui": ("ChakraPetch-Bold.ttf", "ChakraPetch-SemiBold.ttf", "consola.ttf", "DejaVuSansMono.ttf"),
     "horror_demonic": ("Underdog-Regular.ttf", "Rubik-Black.ttf", "Kanit-Black.ttf", "BalsamiqSans-Bold.ttf"),
-    "sfx_brush": ("Kanit-Black.ttf", "Anton-Regular.ttf", "Rubik-Black.ttf", "ShantellSans-Medium.ttf"),
+    "sfx_brush": ("Anton-Regular.ttf", "Kanit-Black.ttf", "Rubik-Black.ttf", "ShantellSans-Medium.ttf"),
 }
 
 _HINT_TO_ARCHETYPE: dict[str, str] = {

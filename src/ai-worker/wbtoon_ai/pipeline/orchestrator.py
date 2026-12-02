@@ -20,7 +20,11 @@ from wbtoon_ai.core.tracer import TraceCollector, trace_step
 from wbtoon_ai.core.vram_manager import VramBudgetManager, get_vram_used_mb
 from wbtoon_ai.pipeline.detector import TextDetector
 from wbtoon_ai.pipeline.inpainter import HybridInpainter
-from wbtoon_ai.pipeline.ocr_router import OcrRouter, is_watermark_or_url_text
+from wbtoon_ai.pipeline.ocr_router import (
+    OcrRouter,
+    is_art_logo_or_untranslatable_sfx,
+    is_watermark_or_url_text,
+)
 from wbtoon_ai.pipeline.stitcher import SmartStitcher, slice_back_to_pages
 from wbtoon_ai.pipeline.style_analyzer import StyleAnalyzer
 from wbtoon_ai.pipeline.typesetter import TurkishTypesetter
@@ -369,6 +373,13 @@ class PipelineOrchestrator:
                 for block in styled:
                     if is_watermark_or_url_text(block.text, block.bbox, block.line_count):
                         skipped_watermarks += 1
+                        continue
+                    if is_art_logo_or_untranslatable_sfx(
+                        block.text,
+                        block.confidence,
+                        block.is_solid_bubble,
+                        block.bg_variance,
+                    ):
                         continue
                     native_block = _scale_block_coords(block, inv_scale, orig_sw, orig_sh)
                     all_blocks.append(native_block.model_copy(update={"reading_order": global_order}))

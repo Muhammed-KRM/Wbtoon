@@ -45,12 +45,12 @@ interface ClassifiedBrowserImage extends BrowserImageCandidateDto {
             <button type="button" class="wb-btn-secondary" (click)="returnFromTranslatedReader()">
               <i class="ri-arrow-left-line"></i> Tarayıcıya Kaldığın Yerden Dön
             </button>
-            @if (streamingTotalPages() > trRes.pages.length) {
+            @if (busy() && streamingTotalPages() > trRes.pages.length) {
               <span class="wb-tag accent">
-                <i class="ri-loader-4-line"></i> CANLI AKIŞ • {{ trRes.pages.length }} / {{ streamingTotalPages() }} sayfa hazır (kalanlar arkadan ekleniyor…)
+                <i class="ri-loader-4-line"></i> CANLI AKIŞ • {{ trRes.pages.length }} / {{ streamingTotalPages() }} sayfa hazır (aşağı kaydırarak oku, kalanlar ekleniyor…)
               </span>
             } @else {
-              <span class="wb-tag live">ÇEVİRİ TAMAMLANDI • AŞAĞIDA OKU</span>
+              <span class="wb-tag live">ÇEVİRİ TAMAMLANDI • AŞAĞI KAYDIRARAK OKU</span>
               <span class="wb-tag">{{ trRes.pages.length }} sayfa çevrildi</span>
             }
           </div>
@@ -1126,35 +1126,45 @@ export class BrowserWorkspaceComponent implements OnInit, OnDestroy {
           );
         }
         const jobId = await this.beginJobTracking(chunkUrls.length);
-        const res = await firstValueFrom(
-          this.apiClient.translateRemoteImages({
-            jobId,
-            pageUrl: this.finalUrl() || this.targetUrl,
-            imageUrls: chunkUrls,
-            seriesTitle: this.seriesTitle,
-            chapterNumber: this.startChapter,
-            sourceLang: this.sourceLang,
-            targetLang: 'tr',
-            profile: 'StudioQuality',
-          })
-        );
-        if (this.streamRunCounter !== runId) break;
-
-        const reindexedPages = res.pages.map((p, idx) => ({
-          ...p,
-          pageIndex: pageOffset + idx,
-        }));
-        pageOffset += reindexedPages.length;
-
-        if (cIdx === 0) {
-          this.translatedResult.set({ ...res, pages: reindexedPages });
-          this.translatingProgress.set(null);
-          this.endJobTracking();
-        } else {
-          this.translatedResult.update((curr) =>
-            curr ? { ...curr, pages: [...curr.pages, ...reindexedPages] } : { ...res, pages: reindexedPages }
+        try {
+          const res = await firstValueFrom(
+            this.apiClient.translateRemoteImages({
+              jobId,
+              pageUrl: this.finalUrl() || this.targetUrl,
+              imageUrls: chunkUrls,
+              seriesTitle: this.seriesTitle,
+              chapterNumber: this.startChapter,
+              sourceLang: this.sourceLang,
+              targetLang: 'tr',
+              profile: 'StudioQuality',
+            })
           );
+          if (this.streamRunCounter !== runId) break;
+
+          const reindexedPages = res.pages.map((p, idx) => ({
+            ...p,
+            pageIndex: pageOffset + idx,
+          }));
+          pageOffset += reindexedPages.length;
+
+          if (cIdx === 0) {
+            this.translatedResult.set({ ...res, pages: reindexedPages });
+            this.translatingProgress.set(null);
+            this.endJobTracking();
+          } else {
+            this.translatedResult.update((curr) =>
+              curr ? { ...curr, pages: [...curr.pages, ...reindexedPages] } : { ...res, pages: reindexedPages }
+            );
+            this.endJobTracking();
+          }
+        } catch (chunkErr: unknown) {
           this.endJobTracking();
+          if (cIdx === 0) {
+            throw chunkErr;
+          }
+          // Non-fatal warning for background chunks: keep already-open reader alive and continue remaining chunks.
+          const msg = this.extractReadableError(chunkErr, `Paket #${cIdx + 1} çevrilemedi.`);
+          this.translateError.set(`Paket #${cIdx + 1} atlandı: ${msg}`);
         }
       }
     } catch (err: unknown) {

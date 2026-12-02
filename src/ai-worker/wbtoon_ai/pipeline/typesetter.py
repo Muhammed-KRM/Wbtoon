@@ -103,6 +103,22 @@ def _compute_safe_inner_rect(
     return inner_x, inner_y, inner_w, inner_h
 
 
+def _to_turkish_upper(text: str) -> str:
+    """Convert text to uppercase with strict Turkish dotted/dotless I rules (i->İ, ı->I)."""
+    return text.replace("i", "İ").replace("ı", "I").upper()
+
+
+def _should_use_comic_all_caps(source_text: str, container: str) -> bool:
+    """Match professional webtoon scanlation ALL-CAPS lettering when source dialogue is uppercase."""
+    if container in ("system_window",):
+        return False
+    letters = [ch for ch in source_text if ch.isalpha()]
+    if len(letters) < 3:
+        return False
+    upper_ratio = sum(1 for ch in letters if ch.isupper()) / len(letters)
+    return upper_ratio >= 0.72
+
+
 def _compute_layout_geometry(
     block: TextBlock | TranslatedBlockInput,
     style: TextStyleAttributes | None,
@@ -110,49 +126,58 @@ def _compute_layout_geometry(
     img_h: int,
     default_max_pt: int,
 ) -> tuple[tuple[int, int, int, int], int, bool]:
-    """Compute (inner_rect, block_max_pt, prefer_single_line) scaled to source typography."""
+    """Compute (inner_rect, block_max_pt, prefer_single_line) scaled to source typography & ellipse bounds."""
     bx, by, bw, bh = (int(v) for v in block.bbox[:4])
     container = style.container_type if style is not None else "speech_bubble"
     hint = getattr(block, "font_size_hint", None)
     est_src_pt = round((float(hint) / 0.75) if hint else float(bh))
+    width_scale = max(1.0, img_w / 800.0)
+    scaled_dialogue_cap = max(default_max_pt, round(default_max_pt * width_scale))
 
     if container == "free_text_or_sfx":
         cx = bx + bw // 2
         cy = by + bh // 2
         max_half_w = max(bw // 2, min(cx - 16, img_w - 16 - cx))
-        target_w = min(max_half_w * 2, max(bw, round(bw * 1.65)))
-        target_h = min(img_h - 16, max(bh + 14, round(bh * 1.45)))
+        target_w = min(max_half_w * 2, max(bw, round(bw * 1.45)))
+        target_h = min(img_h - 16, max(bh + 14, round(bh * 1.35)))
         rx = max(0, min(img_w - max(8, target_w), cx - target_w // 2))
         ry = max(0, min(img_h - max(8, target_h), cy - target_h // 2))
-        block_max_pt = int(np.clip(round(est_src_pt * 1.15), default_max_pt, 68))
-        return (rx, ry, max(8, target_w), max(8, target_h)), block_max_pt, (bh <= 75)
+        block_max_pt = int(np.clip(round(est_src_pt * 1.12), default_max_pt, 120))
+        return (rx, ry, max(8, target_w), max(8, target_h)), block_max_pt, (bh <= 90)
 
     inner_x, inner_y, inner_w, inner_h = _compute_safe_inner_rect((bx, by, bw, bh), img_w=img_w, img_h=img_h)
     mask_raw = getattr(block, "bubble_mask_bbox", None)
     if mask_raw is not None and len(mask_raw) >= 4:
         mx, my, mw, mh = (int(v) for v in mask_raw[:4])
-        if mw > bw * 1.12 and mw < img_w - 8:
-            fw = 0.62 if container == "scream_jagged" else 0.76
-            fh = 0.54 if container == "scream_jagged" else 0.68
-            exp_w = max(inner_w, min(round(mw * fw), round(bw * 1.38)))
-            exp_h = max(inner_h, min(round(mh * fh), round(bh * 1.35)))
-            cx = bx + bw // 2
-            cy = by + bh // 2
-            min_x = max(0, mx + 8)
-            min_y = max(0, my + 8)
-            max_x = min(img_w, mx + mw - 8)
-            max_y = min(img_h, my + mh - 8)
+        if mw > bw * 1.05 and mw < img_w - 8:
+            # Inscribed ellipse safe rectangle: (fw^2 + fh^2) <= 0.85 prevents corners
+            # from ever piercing the curved black outline of oval speech bubbles.
+            fw = 0.56 if container == "scream_jagged" else 0.65
+            fh = 0.52 if container == "scream_jagged" else 0.62
+            exp_w = min(round(mw * fw), max(inner_w, round(bw * 1.28)))
+            exp_h = min(round(mh * fh), max(inner_h, round(bh * 1.32)))
+            # Center inside the actual speech bubble contour, not an off-center OCR box.
+            cx = mx + mw // 2
+            cy = my + mh // 2
+            pad_margin = max(12, round(min(mw, mh) * 0.08))
+            min_x = max(0, mx + pad_margin)
+            min_y = max(0, my + pad_margin)
+            max_x = min(img_w, mx + mw - pad_margin)
+            max_y = min(img_h, my + mh - pad_margin)
             if max_x - min_x >= 16 and max_y - min_y >= 16:
-                exp_w = min(exp_w, max_x - min_x)
-                exp_h = min(exp_h, max_y - min_y)
+                exp_w = max(16, min(exp_w, max_x - min_x))
+                exp_h = max(16, min(exp_h, max_y - min_y))
                 inner_x = max(min_x, min(max_x - exp_w, cx - exp_w // 2))
                 inner_y = max(min_y, min(max_y - exp_h, cy - exp_h // 2))
-                inner_w = max(8, exp_w)
-                inner_h = max(8, exp_h)
+                inner_w = exp_w
+                inner_h = exp_h
 
-    scale_cap = 1.05 if container == "scream_jagged" else 0.94
+    # Allow large chapter titles / bold headers on solid backgrounds to scale naturally up to 110px.
+    is_large_header = est_src_pt >= 54 and bh >= 65
+    max_cap = 110 if is_large_header else scaled_dialogue_cap
+    scale_cap = 1.08 if container == "scream_jagged" or is_large_header else 1.0
     block_max_pt = (
-        int(np.clip(round(est_src_pt * scale_cap), 18, default_max_pt)) if hint else default_max_pt
+        int(np.clip(round(est_src_pt * scale_cap), 18, max_cap)) if hint else scaled_dialogue_cap
     )
     return (inner_x, inner_y, inner_w, inner_h), block_max_pt, False
 
@@ -222,7 +247,7 @@ def _wrap_text_greedy(
     max_width: int,
     stroke_width: int,
 ) -> str:
-    """Greedily wrap ``text`` using ``ImageDraw.textbbox`` widths."""
+    """Wrap ``text`` cleanly, balancing multi-line speech bubbles to avoid orphan words and corner overflow."""
     lines: list[str] = []
     paragraphs = text.splitlines() or [""]
     for para in paragraphs:
@@ -230,25 +255,39 @@ def _wrap_text_greedy(
         if not words:
             lines.append("")
             continue
-        current = ""
-        for word in words:
-            candidate = f"{current} {word}" if current else word
-            if _measure_line_width(draw, candidate, font, stroke_width) <= max_width:
-                current = candidate
-                continue
 
+        def _greedy_with_limit(limit: int) -> list[str]:
+            out: list[str] = []
+            current = ""
+            for word in words:
+                candidate = f"{current} {word}" if current else word
+                if _measure_line_width(draw, candidate, font, stroke_width) <= limit:
+                    current = candidate
+                    continue
+                if current:
+                    out.append(current)
+                    current = ""
+                if _measure_line_width(draw, word, font, stroke_width) <= limit:
+                    current = word
+                else:
+                    chunks = _split_long_word(draw, word, font, limit, stroke_width)
+                    out.extend(chunks[:-1])
+                    current = chunks[-1]
             if current:
-                lines.append(current)
-                current = ""
+                out.append(current)
+            return out
 
-            if _measure_line_width(draw, word, font, stroke_width) <= max_width:
-                current = word
-            else:
-                chunks = _split_long_word(draw, word, font, max_width, stroke_width)
-                lines.extend(chunks[:-1])
-                current = chunks[-1]
-        if current:
-            lines.append(current)
+        base_lines = _greedy_with_limit(max_width)
+        # If wrapping produces 2+ lines, try a slightly tighter balanced target width
+        # that keeps the same line count so lines form a clean centered oval/diamond.
+        if len(base_lines) >= 2 and len(words) >= 3:
+            target_n = len(base_lines)
+            total_w = _measure_line_width(draw, " ".join(words), font, stroke_width)
+            balanced_limit = max(int(max_width * 0.62), min(max_width, int((total_w / target_n) * 1.15)))
+            cand_lines = _greedy_with_limit(balanced_limit)
+            if len(cand_lines) == target_n:
+                base_lines = cand_lines
+        lines.extend(base_lines)
     return "\n".join(lines)
 
 
@@ -441,6 +480,8 @@ class TurkishTypesetter:
             if use_cloned_style and style is not None:
                 font_choice = self.font_matcher.resolve(style, style_hint=style_hint)
                 formatted_text = _format_system_window_text(translated_text, style.container_type)
+                if _should_use_comic_all_caps(source_text, style.container_type):
+                    formatted_text = _to_turkish_upper(formatted_text)
                 pt, _, wrapped, _ = self._fit_text(
                     draw,
                     formatted_text,
@@ -491,7 +532,14 @@ class TurkishTypesetter:
                 )
                 continue
 
-            pt, font, wrapped, text_bbox = self._fit_text(draw, translated_text, inner_w, inner_h)
+            fallback_text = (
+                _to_turkish_upper(translated_text)
+                if _should_use_comic_all_caps(source_text, "speech_bubble")
+                else translated_text
+            )
+            pt, font, wrapped, text_bbox = self._fit_text(
+                draw, fallback_text, inner_w, inner_h, max_pt_override=block_max_pt
+            )
             text_w = text_bbox[2] - text_bbox[0]
             text_h = text_bbox[3] - text_bbox[1]
             draw_x = inner_x + (inner_w - text_w) / 2.0 - text_bbox[0]

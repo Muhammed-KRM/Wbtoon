@@ -175,7 +175,9 @@ public sealed partial class UnifiedLlmClient(
     {
         var endpointUrl = $"{baseUrl.TrimEnd('/')}/chat/completions";
         var effectiveTemp = temperature ?? GetDefaultTemperature(request.Stage);
-        var effectiveMaxTokens = maxTokens ?? Math.Clamp(request.Blocks.Count * 160, 4096, 8192);
+        // Reasoning/thinking models (e.g. gemini-3.8-flash-tiered) count internal <think> tokens
+        // against max_tokens; give a 16384 ceiling by default so even 15-35 block batches never truncate.
+        var effectiveMaxTokens = maxTokens ?? 16384;
         var (systemPrompt, userPrompt) = BuildPrompts(request);
 
         var attempt0 = await SendChatCompletionAsync(
@@ -201,8 +203,23 @@ public sealed partial class UnifiedLlmClient(
                 finalAttempt.StatusCode);
         }
 
-        return ParseCompletionPayload(
-            traceId, finalAttempt.RawBody, provider, modelId, usedFallback, retriedWithoutParams, finalAttempt.LatencyMs, request);
+        try
+        {
+            return ParseCompletionPayload(
+                traceId, finalAttempt.RawBody, provider, modelId, usedFallback, retriedWithoutParams, finalAttempt.LatencyMs, request);
+        }
+        catch (InvalidOperationException ex) when (!retriedWithoutParams && request.Blocks.Count >= 5 && ex.Message.Contains("finish_reason == 'length'", StringComparison.OrdinalIgnoreCase))
+        {
+            // Thinking model hit max_tokens cap before finishing JSON; retry once without max_tokens cap.
+            var retryAttempt = await SendChatCompletionAsync(
+                traceId, provider, endpointUrl, modelId, apiKey, systemPrompt, userPrompt,
+                temperature: effectiveTemp, maxTokens: null, retryAttempt: 1, ct);
+            if (!retryAttempt.IsSuccess)
+                throw;
+
+            return ParseCompletionPayload(
+                traceId, retryAttempt.RawBody, provider, modelId, usedFallback, true, retryAttempt.LatencyMs, request);
+        }
     }
 
     private async Task<HttpCallAttemptResult> SendChatCompletionAsync(

@@ -395,7 +395,7 @@ public sealed class PageTranslationService : IPageTranslationService
 
     private static string BuildCacheKey(string sha256, string sourceLang, string targetLang, TranslationQualityProfile profile)
     {
-        var key = $"{sha256}:{sourceLang.Trim().ToLowerInvariant()}:{targetLang.Trim().ToLowerInvariant()}:{profile}";
+        var key = $"{sha256}:{sourceLang.Trim().ToLowerInvariant()}:{targetLang.Trim().ToLowerInvariant()}:{profile}:v2";
         return key.Length <= 128 ? key : key[..128];
     }
 

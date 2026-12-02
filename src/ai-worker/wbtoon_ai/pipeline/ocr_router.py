@@ -72,6 +72,42 @@ def is_watermark_or_url_text(
     return any(keyword in compact for keyword in _WATERMARK_KEYWORDS)
 
 
+def is_art_logo_or_untranslatable_sfx(
+    text: str,
+    confidence: float,
+    is_solid_bubble: bool,
+    bg_variance: float = 0.0,
+) -> bool:
+    """Protect cover logos, stylized titles, and non-bubble SFX from destructive inpainting.
+
+    Solid speech bubbles and clean-background chapter titles (is_solid_bubble=True or low
+    background variance) are ALWAYS preserved for translation. Only textured artwork overlays
+    with low OCR confidence, sleep/symbol noise ('Z 22'), or garbled logo OCR are skipped.
+    """
+    if is_solid_bubble or bg_variance <= 45.0:
+        return False
+
+    cleaned = _clean_ocr_text(text)
+    if not cleaned:
+        return True
+
+    # Low-confidence detections on complex artwork are almost always logos or brush SFX.
+    if confidence < 0.78:
+        return True
+
+    # Pure symbol/sleep-SFX fragments on artwork (e.g., 'Z', 'ZZ', 'Z 22', '?!').
+    alnum = re.sub(r"[^a-zA-Z0-9]", "", cleaned)
+    if len(alnum) <= 2 or re.fullmatch(r"[zZ0-9]+", alnum):
+        return True
+
+    # Garbled uppercase logo OCR on artwork (e.g., 'DUER YEAIED AE', 'FJUER HRARER'):
+    # detect unnatural 4+ consecutive consonants or 4+ consecutive vowels when conf < 0.90.
+    if confidence < 0.90 and re.search(r"[bcdfghjklmnpqrstvwxyz]{4,}|[aeiou]{4,}", cleaned.lower()):
+        return True
+
+    return False
+
+
 def _infer_language(text: str, lang_hint: str) -> str:
     """Resolve language code from explicit hint or Unicode script detection."""
     hint = lang_hint.strip().lower()
