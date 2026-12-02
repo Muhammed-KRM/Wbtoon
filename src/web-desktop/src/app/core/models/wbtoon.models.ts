@@ -114,6 +114,39 @@ export interface LiveScreenTranslateResponseDto {
   layers: TextLayerItem[];
 }
 
+export interface BrowserImageCandidateDto {
+  index: number;
+  url: string;
+  alt: string | null;
+}
+
+export interface BrowserLinkCandidateDto {
+  text: string;
+  url: string;
+  isChapterLink: boolean;
+}
+
+export interface BrowserInspectResponseDto {
+  requestedUrl: string;
+  finalUrl: string;
+  title: string;
+  safetyBlocked: boolean;
+  safetyReason: string | null;
+  sanitizedHtml: string;
+  images: BrowserImageCandidateDto[];
+  links: BrowserLinkCandidateDto[];
+}
+
+export interface TranslateRemoteImagesRequestDto {
+  pageUrl: string;
+  imageUrls: string[];
+  seriesTitle: string;
+  chapterNumber: number;
+  sourceLang: string;
+  targetLang: string;
+  profile: TranslationQualityProfile;
+}
+
 export interface ChapterDetailDto extends ChapterSummaryDto {
   pages: TranslatedPageResultDto[];
 }

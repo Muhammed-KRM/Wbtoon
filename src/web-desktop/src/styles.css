@@ -529,6 +529,72 @@ button:disabled {
   color: #ffffff;
 }
 
+.wb-browser-viewport {
+  border: 2px solid var(--wb-border);
+  background: var(--wb-elevated-60);
+  min-height: 520px;
+  display: flex;
+  flex-direction: column;
+}
+
+.wb-browser-iframe {
+  width: 100%;
+  height: 540px;
+  border: none;
+  background: #ffffff;
+  display: block;
+}
+
+.wb-link-bar {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.35rem;
+  padding: 0.55rem 0.75rem;
+  background: var(--wb-subbar-30);
+  border-bottom: 2px solid var(--wb-border);
+  max-height: 92px;
+  overflow-y: auto;
+}
+
+.wb-strip-preview-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(190px, 1fr));
+  gap: 0.75rem;
+  margin-top: 0.75rem;
+}
+
+.wb-strip-card {
+  border: 2px solid var(--wb-border);
+  background: var(--wb-elevated-60);
+  padding: 0.45rem;
+  display: flex;
+  flex-direction: column;
+  gap: 0.4rem;
+  cursor: pointer;
+  text-align: left;
+  color: var(--wb-ink);
+}
+
+.wb-strip-card.selected {
+  border-color: var(--wb-accent-10);
+  box-shadow: 3px 3px 0 var(--wb-accent-10);
+}
+
+.wb-strip-card img {
+  width: 100%;
+  height: 180px;
+  object-fit: cover;
+  display: block;
+}
+
+.wb-live-video-box {
+  width: 100%;
+  max-height: 460px;
+  border: 2px solid var(--wb-border);
+  background: #0b0b0a;
+  display: block;
+}
+
 @media (max-width: 860px) {
   .ergo-stamp {
   display: inline-flex;

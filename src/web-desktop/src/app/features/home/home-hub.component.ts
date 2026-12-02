@@ -197,8 +197,8 @@ import { WebtoonViewerComponent } from '../reader/webtoon-viewer.component';
               <button type="button" class="wb-btn-secondary" (click)="showBatchSite.set(!showBatchSite())">
                 <i class="ri-play-list-add-line"></i> Çoklu Bölüm
               </button>
-              <a routerLink="/browser" class="wb-btn-secondary">
-                <i class="ri-compass-3-line"></i> Tam Tarayıcı →
+              <a [routerLink]="['/browser']" [queryParams]="{ url: siteUrl }" class="wb-btn-secondary">
+                <i class="ri-compass-3-line"></i> Gömülü Tarayıcıda Aç →
               </a>
             </div>
 

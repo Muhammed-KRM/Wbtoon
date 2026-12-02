@@ -2,6 +2,7 @@ import { HttpClient } from '@angular/common/http';
 import { Injectable, inject, signal } from '@angular/core';
 import { Observable } from 'rxjs';
 import {
+  BrowserInspectResponseDto,
   ChapterDetailDto,
   ChapterSummaryDto,
   LiveScreenTranslateRequestDto,
@@ -9,6 +10,7 @@ import {
   NormalizedTextLayer,
   TranslatedPageResultDto,
   TranslatePagesResponseDto,
+  TranslateRemoteImagesRequestDto,
   TranslationQualityProfile,
 } from '../models/wbtoon.models';
 
@@ -65,6 +67,21 @@ export class ApiClientService {
 
   translateLiveScreen(payload: LiveScreenTranslateRequestDto): Observable<LiveScreenTranslateResponseDto> {
     return this.http.post<LiveScreenTranslateResponseDto>(`${this.apiBaseUrl}/translate/live`, payload);
+  }
+
+  inspectBrowserUrl(url: string): Observable<BrowserInspectResponseDto> {
+    return this.http.get<BrowserInspectResponseDto>(`${this.apiBaseUrl}/browser/inspect`, {
+      params: { url },
+    });
+  }
+
+  buildBrowserImageProxyUrl(imageUrl: string, refererUrl?: string | null): string {
+    const ref = refererUrl ? `&referer=${encodeURIComponent(refererUrl)}` : '';
+    return `${this.apiBaseUrl}/browser/image?url=${encodeURIComponent(imageUrl)}${ref}`;
+  }
+
+  translateRemoteImages(payload: TranslateRemoteImagesRequestDto): Observable<TranslatePagesResponseDto> {
+    return this.http.post<TranslatePagesResponseDto>(`${this.apiBaseUrl}/browser/translate`, payload);
   }
 
   getChapters(): Observable<ChapterSummaryDto[]> {

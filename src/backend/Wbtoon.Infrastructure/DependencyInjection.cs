@@ -76,6 +76,11 @@ public static class DependencyInjection
         services.AddScoped<IChapterEditorExportService, ChapterEditorExportService>();
         services.AddScoped<ICreditLedgerStore, EfCreditLedgerStore>();
         services.AddScoped<ICreditLedgerService, CreditLedgerService>();
+        services.AddScoped<IBrowserProxyService>(sp =>
+            new BrowserProxyService(
+                sp.GetRequiredService<IHttpClientFactory>(),
+                sp.GetRequiredService<IPageTranslationService>(),
+                sp.GetRequiredService<IDiagnosticTracer>()));
         services.AddScoped<ConsumerFailureGuard>();
 
         services.AddScoped<IAiWorkerClient>(sp =>

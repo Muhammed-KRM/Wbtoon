@@ -956,8 +956,8 @@ flowchart LR
   - `dom-ranker.ts` (`rect.top + scrollY` mutlak sıralama), `network-hook.ts`, `scroll-stitcher.ts`, `chapter-link-detector.ts`, `element-picker.ts`, `safety-guard.ts` + tam `Vitest` testleri.
 - **Alt Faz 5.2 — Mobil Uygulama İçi Tarayıcı (`WebView` / `WKWebView`) + Toplu İndirme Kuyruğu** *(Model: `Gemini 4 Carbon / Argon`, Subagent Branch `feat/mobile-browser`)*
   - `WebViewImageInterceptor.kt`, `WKWebViewBridge.swift`, Flutter tarayıcı ekranı (canlı viewport çeviri katmanı + seri/çoklu bölüm kuyruğu).
-- **Alt Faz 5.3 — Bağımsız Masaüstü Uygulaması (`Tauri 2.13` + `Angular 22.3`)** *(Model: `Gemini 4 Carbon / Argon`, Subagent Branch `feat/desktop-tauri`)*
-  - `webview_interceptor.rs` (gömülü `WebView2`), `local_fs.rs` (PC klasör yazıcı), masaüstü tarayıcı & indirme paneli.
+- **Alt Faz 5.3 — Bağımsız Masaüstü Uygulaması (`Tauri 2.13` + `Angular 22.3`) & Web Gömülü Tarayıcı Köprüsü** *(Model: `Gemini 4 Carbon / Argon`)*
+  - `webview_interceptor.rs` (gömülü `WebView2`), `local_fs.rs` (PC klasör yazıcı), `.NET` SSRF korumalı `BrowserProxyService` & `BrowserController` (`/api/v1/browser/inspect|image|translate`, CAPTCHA/Cloudflare durdurma) ve Angular `BrowserWorkspaceComponent` (`01 // Web Sayfası`, `02 // Görsel Yakalayıcı + Çeviri`, `03 // Açık Sekmeyi Canlı Yansıt getDisplayMedia` — `Devir #013`).
 - **Faz 5 Birleştirme & Çıkış Kapısı:** *(Model: `Gemini 4 Carbon / Argon`)* `Vitest` + Mobil WebView + Masaüstü Tauri testleri (karışık CDN sıralı test sayfasında %100 doğru sıra doğrulaması) → Devir `#006` + `git commit` + `git push`.
 
 - **Alt Faz 5.5 — 60-30-10 Retro-Webtoon Koyu & Kağıt Modu, 2 Bölgeli Kare İkon Rayı & Doğrudan İşlem Yaptıran UX** *(Model: `Gemini 4 Argon / Carbon`)*
