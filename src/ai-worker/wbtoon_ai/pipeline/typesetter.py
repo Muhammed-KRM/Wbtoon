@@ -109,14 +109,15 @@ def _to_turkish_upper(text: str) -> str:
 
 
 def _should_use_comic_all_caps(source_text: str, container: str) -> bool:
-    """Match professional webtoon scanlation ALL-CAPS lettering when source dialogue is uppercase."""
-    if container in ("system_window",):
+    """Use consistent Turkish ALL-CAPS comic lettering for speech/scream bubbles."""
+    if container in ("system_window", "narration_box"):
         return False
+    if container in ("speech_bubble", "scream_jagged", "thought_whisper"):
+        return True
     letters = [ch for ch in source_text if ch.isalpha()]
     if len(letters) < 3:
         return False
-    upper_ratio = sum(1 for ch in letters if ch.isupper()) / len(letters)
-    return upper_ratio >= 0.72
+    return (sum(1 for ch in letters if ch.isupper()) / len(letters)) >= 0.72
 
 
 def _compute_layout_geometry(
@@ -149,16 +150,18 @@ def _compute_layout_geometry(
     mask_raw = getattr(block, "bubble_mask_bbox", None)
     if mask_raw is not None and len(mask_raw) >= 4:
         mx, my, mw, mh = (int(v) for v in mask_raw[:4])
-        if mw > bw * 1.05 and mw < img_w - 8:
-            # Inscribed ellipse safe rectangle: (fw^2 + fh^2) <= 0.85 prevents corners
-            # from ever piercing the curved black outline of oval speech bubbles.
-            fw = 0.56 if container == "scream_jagged" else 0.65
-            fh = 0.52 if container == "scream_jagged" else 0.62
-            exp_w = min(round(mw * fw), max(inner_w, round(bw * 1.28)))
-            exp_h = min(round(mh * fh), max(inner_h, round(bh * 1.32)))
-            # Center inside the actual speech bubble contour, not an off-center OCR box.
-            cx = mx + mw // 2
-            cy = my + mh // 2
+        # Guard against connected multi-bubble contours or giant white panels:
+        # only expand conservatively when the contour is a single tight bubble around this block,
+        # and ALWAYS anchor around the block's own OCR center (bx + bw/2, by + bh/2) so two
+        # joined bubbles never collide at a shared contour center.
+        is_single_tight_bubble = mw > bw * 1.05 and mw <= bw * 2.15 and mh <= bh * 2.15 and mw < img_w - 8
+        if is_single_tight_bubble:
+            fw = 0.56 if container == "scream_jagged" else 0.64
+            fh = 0.44 if container == "scream_jagged" else 0.54
+            exp_w = min(round(mw * fw), max(inner_w, round(bw * 1.18)))
+            exp_h = min(round(mh * fh), max(inner_h, round(bh * 1.12)))
+            cx = bx + bw // 2
+            cy = by + bh // 2
             pad_margin = max(12, round(min(mw, mh) * 0.08))
             min_x = max(0, mx + pad_margin)
             min_y = max(0, my + pad_margin)

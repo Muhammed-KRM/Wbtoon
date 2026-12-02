@@ -116,10 +116,12 @@ def _refine_solid_bubble_contour(
     contours, _ = cv2.findContours(mask, cv2.RETR_EXTERNAL, cv2.CHAIN_APPROX_SIMPLE)
     cx = (tx - rx) + tw / 2.0
     cy = (ty - ry) + th / 2.0
+    max_bubble_w = min(max(tw + 2, img_w - 8), max(round(tw * 3.0), 420))
+    max_bubble_h = min(max(th + 2, rh - 4), max(round(th * 3.2), 420))
     for cnt in contours:
         if cv2.pointPolygonTest(cnt, (cx, cy), False) >= 0:
             cx0, cy0, cw, ch = cv2.boundingRect(cnt)
-            if cw >= tw and ch >= th and cw < max(tw + 2, img_w - 8) and ch < max(th + 2, rh - 4):
+            if cw >= tw and ch >= th and cw <= max_bubble_w and ch <= max_bubble_h:
                 return _clamp_box(rx + cx0, ry + cy0, cw, ch, img_w, img_h)
     return fallback_bbox
 

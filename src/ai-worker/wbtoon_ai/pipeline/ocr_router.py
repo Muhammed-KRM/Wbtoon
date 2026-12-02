@@ -84,19 +84,23 @@ def is_art_logo_or_untranslatable_sfx(
     background variance) are ALWAYS preserved for translation. Only textured artwork overlays
     with low OCR confidence, sleep/symbol noise ('Z 22'), or garbled logo OCR are skipped.
     """
-    if is_solid_bubble or bg_variance <= 45.0:
-        return False
-
     cleaned = _clean_ocr_text(text)
     if not cleaned:
         return True
+
+    alnum = re.sub(r"[^a-zA-Z0-9]", "", cleaned)
+    # Guard against stylized Korean SFX on a white panel being misread as 1-2 noisy chars (e.g. 'AA!', 'Z').
+    if len(alnum) <= 2 and confidence < 0.85:
+        return True
+
+    if is_solid_bubble or bg_variance <= 45.0:
+        return False
 
     # Low-confidence detections on complex artwork are almost always logos or brush SFX.
     if confidence < 0.78:
         return True
 
     # Pure symbol/sleep-SFX fragments on artwork (e.g., 'Z', 'ZZ', 'Z 22', '?!').
-    alnum = re.sub(r"[^a-zA-Z0-9]", "", cleaned)
     if len(alnum) <= 2 or re.fullmatch(r"[zZ0-9]+", alnum):
         return True
 
