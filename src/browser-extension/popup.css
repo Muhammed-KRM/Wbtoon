@@ -1,0 +1,151 @@
+* {
+  box-sizing: border-box;
+  margin: 0;
+  padding: 0;
+}
+
+body {
+  width: 340px;
+  background: #141210;
+  color: #f4efe6;
+  font-family: system-ui, -apple-system, 'Segoe UI', sans-serif;
+}
+
+.wb-pop {
+  padding: 14px;
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  border: 2px solid #2e2925;
+}
+
+.wb-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  border-bottom: 1px solid #2e2925;
+  padding-bottom: 10px;
+}
+
+.wb-brand {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.wb-logo {
+  background: #d94e2a;
+  color: #fff;
+  font-weight: 900;
+  font-size: 12px;
+  padding: 6px 7px;
+  letter-spacing: 0.05em;
+}
+
+.wb-brand strong {
+  display: block;
+  font-size: 13px;
+}
+
+.wb-brand small {
+  display: block;
+  font-size: 10px;
+  color: #a69c8e;
+  letter-spacing: 0.06em;
+}
+
+.wb-pill {
+  font-size: 10px;
+  font-weight: 800;
+  padding: 4px 7px;
+  background: #2b2622;
+  color: #cfc6b8;
+  border: 1px solid #443d37;
+}
+
+.wb-pill.ok {
+  background: #174d2c;
+  border-color: #268a4c;
+  color: #c8f7d9;
+}
+
+.wb-pill.err {
+  background: #5c1c16;
+  border-color: #d94e2a;
+  color: #ffd5cc;
+}
+
+.wb-grid {
+  display: flex;
+  flex-direction: column;
+  gap: 9px;
+}
+
+.wb-row-2 {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 8px;
+}
+
+.wb-field {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+
+.wb-field span {
+  font-size: 10px;
+  font-weight: 700;
+  color: #a69c8e;
+  letter-spacing: 0.06em;
+}
+
+.wb-field input,
+.wb-field select {
+  width: 100%;
+  background: #1e1b18;
+  color: #f4efe6;
+  border: 1px solid #3f3933;
+  border-radius: 0;
+  padding: 7px 8px;
+  font-size: 12px;
+}
+
+.wb-status {
+  background: #1c1916;
+  border-left: 3px solid #d94e2a;
+  padding: 8px 10px;
+  font-size: 12px;
+  color: #ded6c9;
+  line-height: 1.4;
+}
+
+.wb-actions {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.wb-btn {
+  width: 100%;
+  border-radius: 0;
+  border: 1px solid #4a433d;
+  background: #24201c;
+  color: #f4efe6;
+  font-size: 11px;
+  font-weight: 800;
+  letter-spacing: 0.04em;
+  padding: 9px 10px;
+  cursor: pointer;
+}
+
+.wb-btn.primary {
+  background: #d94e2a;
+  border-color: #d94e2a;
+  color: #fff;
+}
+
+.wb-btn:disabled {
+  opacity: 0.55;
+  cursor: not-allowed;
+}

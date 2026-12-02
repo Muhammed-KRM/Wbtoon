@@ -1,0 +1,20 @@
+{
+  "manifest_version": 3,
+  "name": "Wbtoon AI Studio — Yerinde Webtoon Çevirici",
+  "short_name": "Wbtoon",
+  "version": "0.1.0",
+  "description": "Açık Chrome/Edge sekmesindeki webtoon ve manhwa panellerini yerel Wbtoon AI Studio sunucusuyla yerinde Türkçeye çevirir.",
+  "permissions": ["activeTab", "scripting", "storage"],
+  "host_permissions": [
+    "http://127.0.0.1/*",
+    "http://localhost/*"
+  ],
+  "background": {
+    "service_worker": "background.js",
+    "type": "module"
+  },
+  "action": {
+    "default_popup": "popup.html",
+    "default_title": "Wbtoon AI Studio — Bölümü Türkçeye Çevir"
+  }
+}

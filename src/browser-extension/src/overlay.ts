@@ -1,0 +1,245 @@
+import type { TranslatedStripPayload } from './types';
+
+export interface DockHandlers {
+  onTranslate: () => void;
+  onToggleMode: () => void;
+  onOpenLibrary: () => void;
+}
+
+export interface DockState {
+  statusText: string;
+  translating: boolean;
+  hasTranslated: boolean;
+  showingTranslated: boolean;
+  chapterId: string | null;
+  errorText?: string | null;
+}
+
+/**
+ * Splits strip URLs into a priority opening window (first 3 strips) followed by
+ * background chunks of 5 strips so the user reads Turkish panels within seconds.
+ */
+export function splitProgressiveChunks<T>(items: T[]): T[][] {
+  if (items.length === 0) return [];
+  if (items.length <= 4) return [items];
+  const chunks: T[][] = [items.slice(0, 3)];
+  for (let i = 3; i < items.length; i += 5) {
+    chunks.push(items.slice(i, i + 5));
+  }
+  return chunks;
+}
+
+/**
+ * Finds matching <img> elements in the live DOM and replaces their displayed image
+ * in-place with the CSP-safe translated Data URL while preserving original src/srcset.
+ */
+export function applyTranslatedStripsInPlace(
+  doc: Document,
+  strips: TranslatedStripPayload[],
+  showTranslated = true
+): number {
+  const byUrl = new Map<string, TranslatedStripPayload>();
+  for (const s of strips) {
+    if (s.translatedDataUrl) {
+      byUrl.set(s.originalUrl, s);
+    }
+  }
+  if (byUrl.size === 0) return 0;
+
+  let applied = 0;
+  const imgs = Array.from(doc.querySelectorAll('img'));
+  for (const img of imgs) {
+    const origKey =
+      img.getAttribute('data-wbtoon-original-src') ||
+      img.currentSrc ||
+      img.getAttribute('src') ||
+      img.getAttribute('data-src') ||
+      '';
+    const match = byUrl.get(origKey);
+    if (!match || !match.translatedDataUrl) continue;
+
+    if (!img.hasAttribute('data-wbtoon-original-src')) {
+      img.setAttribute('data-wbtoon-original-src', origKey);
+      const origSrcset = img.getAttribute('srcset');
+      if (origSrcset) img.setAttribute('data-wbtoon-original-srcset', origSrcset);
+    }
+    img.setAttribute('data-wbtoon-translated-src', match.translatedDataUrl);
+    img.setAttribute('data-wbtoon-overlay', showTranslated ? 'translated' : 'original');
+
+    if (showTranslated) {
+      img.removeAttribute('srcset');
+      img.src = match.translatedDataUrl;
+    }
+    applied++;
+  }
+  return applied;
+}
+
+/**
+ * Toggles every translated <img> on the page between Original and Turkish in 1 click.
+ */
+export function toggleInPlaceTranslations(doc: Document, showTranslated: boolean): number {
+  let count = 0;
+  const imgs = Array.from(doc.querySelectorAll('img[data-wbtoon-translated-src]'));
+  for (const img of imgs) {
+    const el = img as HTMLImageElement;
+    const origSrc = el.getAttribute('data-wbtoon-original-src');
+    const trSrc = el.getAttribute('data-wbtoon-translated-src');
+    if (!origSrc || !trSrc) continue;
+
+    if (showTranslated) {
+      el.removeAttribute('srcset');
+      el.src = trSrc;
+      el.setAttribute('data-wbtoon-overlay', 'translated');
+    } else {
+      el.src = origSrc;
+      const origSrcset = el.getAttribute('data-wbtoon-original-srcset');
+      if (origSrcset) el.setAttribute('srcset', origSrcset);
+      el.setAttribute('data-wbtoon-overlay', 'original');
+    }
+    count++;
+  }
+  return count;
+}
+
+const DOCK_HOST_ID = 'wbtoon-ext-dock-host';
+
+/**
+ * Mounts or updates the isolated Shadow DOM 60-30-10 Sharp Retro control dock.
+ */
+export function upsertFloatingDock(doc: Document, state: DockState, handlers: DockHandlers): HTMLElement {
+  let host = doc.getElementById(DOCK_HOST_ID);
+  let shadow: ShadowRoot;
+
+  if (!host) {
+    host = doc.createElement('div');
+    host.id = DOCK_HOST_ID;
+    host.style.cssText = 'position:fixed;right:16px;bottom:16px;z-index:2147483647;font-family:system-ui,-apple-system,sans-serif;';
+    shadow = host.attachShadow({ mode: 'open' });
+    shadow.innerHTML = `
+      <style>
+        .dock {
+          background: #141210;
+          color: #f4efe6;
+          border: 2px solid #d94e2a;
+          box-shadow: 4px 4px 0 #000;
+          padding: 10px 12px;
+          display: flex;
+          flex-direction: column;
+          gap: 8px;
+          min-width: 240px;
+          max-width: 320px;
+          border-radius: 0;
+        }
+        .head {
+          display: flex;
+          align-items: center;
+          justify-content: space-between;
+          font-size: 11px;
+          font-weight: 800;
+          letter-spacing: 0.08em;
+          color: #f4efe6;
+          border-bottom: 1px solid #332e2a;
+          padding-bottom: 6px;
+        }
+        .badge {
+          background: #d94e2a;
+          color: #fff;
+          padding: 2px 6px;
+          font-size: 10px;
+        }
+        .status {
+          font-size: 12px;
+          color: #cfc6b8;
+          line-height: 1.35;
+        }
+        .err {
+          font-size: 11px;
+          color: #ff8a75;
+          border-left: 2px solid #d94e2a;
+          padding-left: 6px;
+        }
+        .row {
+          display: flex;
+          flex-wrap: wrap;
+          gap: 6px;
+        }
+        button {
+          appearance: none;
+          border-radius: 0;
+          border: 1px solid #4a433d;
+          background: #24201c;
+          color: #f4efe6;
+          font-size: 11px;
+          font-weight: 700;
+          padding: 6px 9px;
+          cursor: pointer;
+          letter-spacing: 0.03em;
+        }
+        button.primary {
+          background: #d94e2a;
+          border-color: #d94e2a;
+          color: #fff;
+        }
+        button:disabled {
+          opacity: 0.55;
+          cursor: not-allowed;
+        }
+      </style>
+      <div class="dock" role="region" aria-label="Wbtoon Yerinde Çeviri">
+        <div class="head">
+          <span>WBTOON AI STUDIO</span>
+          <span class="badge" data-role="badge">HAZIR</span>
+        </div>
+        <div class="status" data-role="status"></div>
+        <div class="err" data-role="error" style="display:none"></div>
+        <div class="row">
+          <button type="button" class="primary" data-action="translate">WB // BÖLÜMÜ ÇEVİR</button>
+          <button type="button" data-action="toggle" style="display:none">ORİJİNAL ↔ TÜRKÇE</button>
+          <button type="button" data-action="library" style="display:none">KÜTÜPHANEDE AÇ</button>
+        </div>
+      </div>
+    `;
+
+    shadow.querySelector('[data-action="translate"]')?.addEventListener('click', () => handlers.onTranslate());
+    shadow.querySelector('[data-action="toggle"]')?.addEventListener('click', () => handlers.onToggleMode());
+    shadow.querySelector('[data-action="library"]')?.addEventListener('click', () => handlers.onOpenLibrary());
+    doc.body.appendChild(host);
+  } else {
+    shadow = host.shadowRoot!;
+  }
+
+  const badge = shadow.querySelector('[data-role="badge"]') as HTMLElement | null;
+  const statusEl = shadow.querySelector('[data-role="status"]') as HTMLElement | null;
+  const errEl = shadow.querySelector('[data-role="error"]') as HTMLElement | null;
+  const trBtn = shadow.querySelector('[data-action="translate"]') as HTMLButtonElement | null;
+  const toggleBtn = shadow.querySelector('[data-action="toggle"]') as HTMLButtonElement | null;
+  const libBtn = shadow.querySelector('[data-action="library"]') as HTMLButtonElement | null;
+
+  if (badge) {
+    badge.textContent = state.translating ? 'ÇEVRİLİYOR' : state.hasTranslated ? (state.showingTranslated ? 'TÜRKÇE' : 'ORİJİNAL') : 'HAZIR';
+  }
+  if (statusEl) statusEl.textContent = state.statusText;
+  if (errEl) {
+    if (state.errorText) {
+      errEl.style.display = 'block';
+      errEl.textContent = state.errorText;
+    } else {
+      errEl.style.display = 'none';
+      errEl.textContent = '';
+    }
+  }
+  if (trBtn) {
+    trBtn.disabled = state.translating;
+    trBtn.textContent = state.translating ? 'ÇEVRİLİYOR...' : 'WB // BÖLÜMÜ ÇEVİR';
+  }
+  if (toggleBtn) {
+    toggleBtn.style.display = state.hasTranslated ? 'inline-block' : 'none';
+    toggleBtn.textContent = state.showingTranslated ? 'ORİJİNALE GEÇ' : 'TÜRKÇEYE GEÇ';
+  }
+  if (libBtn) {
+    libBtn.style.display = state.chapterId ? 'inline-block' : 'none';
+  }
+
+  return host;
+}

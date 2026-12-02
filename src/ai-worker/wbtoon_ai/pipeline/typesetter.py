@@ -174,6 +174,23 @@ def _compute_layout_geometry(
                 inner_y = max(min_y, min(max_y - exp_h, cy - exp_h // 2))
                 inner_w = exp_w
                 inner_h = exp_h
+        elif getattr(block, "is_solid_bubble", False) and mw > bw * 1.05 and mw < img_w - 8:
+            # Connected double bubble or very tall oval: keep anchored at OCR center (bx+bw/2, by+bh/2)
+            # and grant a conservative +12% width / +10% height breathing room inside contour bounds.
+            pad_margin = max(12, round(min(mw, mh) * 0.06))
+            min_x = max(0, mx + pad_margin)
+            min_y = max(0, my + pad_margin)
+            max_x = min(img_w, mx + mw - pad_margin)
+            max_y = min(img_h, my + mh - pad_margin)
+            if max_x - min_x >= 16 and max_y - min_y >= 16:
+                exp_w = max(inner_w, min(max_x - min_x, round(bw * 1.12)))
+                exp_h = max(inner_h, min(max_y - min_y, round(bh * 1.10)))
+                cx = bx + bw // 2
+                cy = by + bh // 2
+                inner_x = max(min_x, min(max_x - exp_w, cx - exp_w // 2))
+                inner_y = max(min_y, min(max_y - exp_h, cy - exp_h // 2))
+                inner_w = exp_w
+                inner_h = exp_h
 
     # Allow large chapter titles / bold headers on solid backgrounds to scale naturally up to 110px.
     is_large_header = est_src_pt >= 54 and bh >= 65
@@ -259,10 +276,10 @@ def _wrap_text_greedy(
             lines.append("")
             continue
 
-        def _greedy_with_limit(limit: int) -> list[str]:
+        def _greedy_with_limit(word_list: list[str], limit: int) -> list[str]:
             out: list[str] = []
             current = ""
-            for word in words:
+            for word in word_list:
                 candidate = f"{current} {word}" if current else word
                 if _measure_line_width(draw, candidate, font, stroke_width) <= limit:
                     current = candidate
@@ -280,14 +297,14 @@ def _wrap_text_greedy(
                 out.append(current)
             return out
 
-        base_lines = _greedy_with_limit(max_width)
+        base_lines = _greedy_with_limit(words, max_width)
         # If wrapping produces 2+ lines, try a slightly tighter balanced target width
         # that keeps the same line count so lines form a clean centered oval/diamond.
         if len(base_lines) >= 2 and len(words) >= 3:
             target_n = len(base_lines)
             total_w = _measure_line_width(draw, " ".join(words), font, stroke_width)
             balanced_limit = max(int(max_width * 0.62), min(max_width, int((total_w / target_n) * 1.15)))
-            cand_lines = _greedy_with_limit(balanced_limit)
+            cand_lines = _greedy_with_limit(words, balanced_limit)
             if len(cand_lines) == target_n:
                 base_lines = cand_lines
         lines.extend(base_lines)

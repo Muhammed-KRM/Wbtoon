@@ -1,0 +1,65 @@
+<!doctype html>
+<html lang="tr">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>Wbtoon AI Studio</title>
+    <link rel="stylesheet" href="popup.css" />
+  </head>
+  <body>
+    <main class="wb-pop">
+      <header class="wb-head">
+        <div class="wb-brand">
+          <span class="wb-logo">WB</span>
+          <div>
+            <strong>Wbtoon AI Studio</strong>
+            <small>YERİNDE TARAYICI EKLENTİSİ</small>
+          </div>
+        </div>
+        <span id="healthBadge" class="wb-pill">KONTROL...</span>
+      </header>
+
+      <section class="wb-grid">
+        <label class="wb-field">
+          <span>SERİ ADI</span>
+          <input id="seriesTitle" type="text" placeholder="Otomatik algılanır..." />
+        </label>
+
+        <div class="wb-row-2">
+          <label class="wb-field">
+            <span>KAYNAK DİL</span>
+            <select id="sourceLang">
+              <option value="en">İngilizce (EN)</option>
+              <option value="ko">Korece (KO)</option>
+              <option value="ja">Japonca (JA)</option>
+              <option value="auto">Otomatik</option>
+            </select>
+          </label>
+          <label class="wb-field">
+            <span>KALİTE PROFİLİ</span>
+            <select id="profile">
+              <option value="StudioQuality">Stüdyo Kalitesi</option>
+              <option value="LiveSpeed">Hızlı Okuma</option>
+            </select>
+          </label>
+        </div>
+
+        <label class="wb-field">
+          <span>YEREL API ADRESİ</span>
+          <input id="apiBaseUrl" type="url" value="http://127.0.0.1:5301" />
+        </label>
+      </section>
+
+      <div id="statusBox" class="wb-status">Açık webtoon sekmesinde tek tıkla çeviriyi başlat.</div>
+
+      <footer class="wb-actions">
+        <button id="translateBtn" type="button" class="wb-btn primary">BU BÖLÜMÜ YERİNDE ÇEVİR</button>
+        <div class="wb-row-2">
+          <button id="toggleBtn" type="button" class="wb-btn">ORİJİNAL ↔ TÜRKÇE</button>
+          <button id="studioBtn" type="button" class="wb-btn">WBTOON STUDIO</button>
+        </div>
+      </footer>
+    </main>
+    <script src="popup.js"></script>
+  </body>
+</html>

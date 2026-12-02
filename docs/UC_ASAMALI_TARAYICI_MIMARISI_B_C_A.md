@@ -192,7 +192,7 @@ flowchart TD
 
 ---
 
-### AŞAMA 3 (YÖNTEM A): Wbtoon Chrome / Edge Tarayıcı Eklentisi (`Manifest V3` — `src/browser-extension/`)
+### AŞAMA 3 (YÖNTEM A): Wbtoon Chrome / Edge Tarayıcı Eklentisi (`Manifest V3` — `src/browser-extension/`) — ✅ TAMAMLANDI (`Devir #016`)
 
 **Hedef:** Asura Scans veya herhangi bir webtoon sitesini kendi normal Chrome/Edge sekmesinde açan kullanıcının, sekmeden hiç çıkmadan tek tıkla bölüm panellerini **yerel `http://127.0.0.1:5301` sunucumuza** gönderip sayfa içindeki panelleri olduğu yerde Türkçe çevirili görsellerle (Orijinal ↔ Türkçe geçişli) değiştirebilmesi ve bölümü Wbtoon `OKU` kütüphanesine kaydedebilmesi.
 

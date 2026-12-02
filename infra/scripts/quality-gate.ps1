@@ -31,12 +31,26 @@ try {
         }
     }
 
-    Write-Host "=== [3/6] TypeScript universal-capture Vitest ==="
+    Write-Host "=== [3/6] TypeScript universal-capture & browser-extension Vitest ==="
     if (Test-Path "src\packages\universal-capture\package.json") {
         Push-Location "src\packages\universal-capture"
         cmd.exe /c "npm test"
         if ($LASTEXITCODE -ne 0) { throw "universal-capture testleri basarisiz." }
         Pop-Location
+    }
+    if (Test-Path "src\browser-extension\package.json") {
+        Push-Location "src\browser-extension"
+        try {
+            cmd.exe /c "npm run typecheck"
+            if ($LASTEXITCODE -ne 0) { throw "browser-extension typecheck basarisiz." }
+            cmd.exe /c "npm test"
+            if ($LASTEXITCODE -ne 0) { throw "browser-extension testleri basarisiz." }
+            cmd.exe /c "npm run build"
+            if ($LASTEXITCODE -ne 0) { throw "browser-extension build basarisiz." }
+        }
+        finally {
+            Pop-Location
+        }
     }
 
     if (-not $SkipUi -and (Test-Path "src\web-desktop\package.json")) {

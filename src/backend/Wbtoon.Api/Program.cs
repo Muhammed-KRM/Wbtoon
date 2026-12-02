@@ -20,7 +20,14 @@ builder.Services.AddWbtoonInfrastructure(builder.Configuration);
 builder.Services.AddCors(options =>
 {
     options.AddDefaultPolicy(policy =>
-        policy.WithOrigins("http://localhost:4400", "http://127.0.0.1:4400")
+        policy.SetIsOriginAllowed(origin =>
+            {
+                if (string.IsNullOrWhiteSpace(origin)) return false;
+                return origin.Equals("http://localhost:4400", StringComparison.OrdinalIgnoreCase)
+                    || origin.Equals("http://127.0.0.1:4400", StringComparison.OrdinalIgnoreCase)
+                    || origin.StartsWith("chrome-extension://", StringComparison.OrdinalIgnoreCase)
+                    || origin.StartsWith("extension://", StringComparison.OrdinalIgnoreCase);
+            })
             .AllowAnyHeader()
             .AllowAnyMethod()
             .AllowCredentials());

@@ -1,0 +1,119 @@
+import { describe, expect, it, vi } from 'vitest';
+import { checkSafetyGate, rankVisibleStrips } from '../../packages/universal-capture/src/index';
+import {
+  applyTranslatedStripsInPlace,
+  splitProgressiveChunks,
+  toggleInPlaceTranslations,
+  upsertFloatingDock,
+} from '../src/overlay';
+
+describe('Wbtoon Manifest V3 Browser Extension', () => {
+  it('splits strip URLs into progressive chunks (3 first + 5 each)', () => {
+    expect(splitProgressiveChunks(['a', 'b', 'c'])).toEqual([['a', 'b', 'c']]);
+    const urls = Array.from({ length: 12 }, (_, i) => `https://cdn.example.com/p${i + 1}.webp`);
+    const chunks = splitProgressiveChunks(urls);
+    expect(chunks.map((c) => c.length)).toEqual([3, 5, 4]);
+    expect(chunks.flat()).toEqual(urls);
+  });
+
+  it('blocks capture when Cloudflare Turnstile / CAPTCHA safety gate is present', () => {
+    document.body.innerHTML = `
+      <div class="cf-turnstile" data-sitekey="abc"></div>
+      <p>Verify you are human</p>
+    `;
+    const result = checkSafetyGate(document);
+    expect(result.blocked).toBe(true);
+    expect(result.reason).toBe('captcha');
+    expect(result.detail).toBeTruthy();
+  });
+
+  it('replaces translated comic images in-place and toggles Original <-> Turkish cleanly', () => {
+    document.body.innerHTML = `
+      <main>
+        <img id="p1" src="https://cdn.example.com/ch350/01.webp" srcset="https://cdn.example.com/ch350/01.webp 1x" />
+        <img id="p2" src="https://cdn.example.com/ch350/02.webp" />
+      </main>
+    `;
+
+    const applied = applyTranslatedStripsInPlace(document, [
+      {
+        originalUrl: 'https://cdn.example.com/ch350/01.webp',
+        translatedDataUrl: 'data:image/webp;base64,VFIx',
+        translatedStorageKey: 'series/1/p1.webp',
+        width: 800,
+        height: 2400,
+      },
+      {
+        originalUrl: 'https://cdn.example.com/ch350/02.webp',
+        translatedDataUrl: 'data:image/webp;base64,VFIy',
+        translatedStorageKey: 'series/1/p2.webp',
+        width: 800,
+        height: 2400,
+      },
+    ]);
+
+    expect(applied).toBe(2);
+    const img1 = document.getElementById('p1') as HTMLImageElement;
+    expect(img1.src).toBe('data:image/webp;base64,VFIx');
+    expect(img1.getAttribute('data-wbtoon-overlay')).toBe('translated');
+    expect(img1.getAttribute('srcset')).toBeNull();
+
+    // Toggle back to Original
+    toggleInPlaceTranslations(document, false);
+    expect(img1.src).toBe('https://cdn.example.com/ch350/01.webp');
+    expect(img1.getAttribute('data-wbtoon-overlay')).toBe('original');
+    expect(img1.getAttribute('srcset')).toBe('https://cdn.example.com/ch350/01.webp 1x');
+
+    // Toggle back to Turkish
+    toggleInPlaceTranslations(document, true);
+    expect(img1.src).toBe('data:image/webp;base64,VFIx');
+  });
+
+  it('mounts isolated Shadow DOM floating dock and fires action callbacks', () => {
+    document.body.innerHTML = '';
+    const onTranslate = vi.fn();
+    const onToggleMode = vi.fn();
+    const onOpenLibrary = vi.fn();
+
+    const host = upsertFloatingDock(
+      document,
+      {
+        statusText: '3 / 22 sayfa Türkçeleştirildi',
+        translating: false,
+        hasTranslated: true,
+        showingTranslated: true,
+        chapterId: 'ch-350',
+      },
+      { onTranslate, onToggleMode, onOpenLibrary }
+    );
+
+    expect(host.shadowRoot).toBeTruthy();
+    const shadow = host.shadowRoot!;
+    (shadow.querySelector('[data-action="translate"]') as HTMLButtonElement).click();
+    (shadow.querySelector('[data-action="toggle"]') as HTMLButtonElement).click();
+    (shadow.querySelector('[data-action="library"]') as HTMLButtonElement).click();
+
+    expect(onTranslate).toHaveBeenCalledTimes(1);
+    expect(onToggleMode).toHaveBeenCalledTimes(1);
+    expect(onOpenLibrary).toHaveBeenCalledTimes(1);
+  });
+
+  it('ranks comic strips via shared universal-capture engine', () => {
+    document.body.innerHTML = `
+      <div class="reader">
+        <img src="https://cdn.example.com/ch350/01.webp" width="800" height="2400" />
+        <img src="https://cdn.example.com/ch350/02.webp" width="800" height="2400" />
+      </div>
+    `;
+    for (const [i, img] of Array.from(document.querySelectorAll('img')).entries()) {
+      Object.defineProperty(img, 'naturalWidth', { value: 800, configurable: true });
+      Object.defineProperty(img, 'naturalHeight', { value: 2400, configurable: true });
+      img.getBoundingClientRect = () =>
+        ({ top: i * 2400, bottom: (i + 1) * 2400, left: 0, right: 800, width: 800, height: 2400 } as DOMRect);
+    }
+
+    const ranked = rankVisibleStrips(document);
+    expect(ranked.length).toBe(2);
+    expect(ranked.every((r) => r.isComicPage)).toBe(true);
+  });
+});
