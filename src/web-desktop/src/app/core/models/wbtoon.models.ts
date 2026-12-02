@@ -145,6 +145,7 @@ export interface TranslateRemoteImagesRequestDto {
   sourceLang: string;
   targetLang: string;
   profile: TranslationQualityProfile;
+  jobId?: string;
 }
 
 export interface BrowserSessionOpenRequestDto {
@@ -186,6 +187,7 @@ export interface TranslateBrowserSessionRequestDto {
   targetLang: string;
   profile: TranslationQualityProfile;
   selectedImageUrls?: string[];
+  jobId?: string;
 }
 
 export interface ChapterDetailDto extends ChapterSummaryDto {

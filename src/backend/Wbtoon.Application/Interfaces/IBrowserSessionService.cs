@@ -37,7 +37,8 @@ public sealed record TranslateBrowserSessionRequestDto(
     string SourceLang = "en",
     string TargetLang = "tr",
     TranslationQualityProfile Profile = TranslationQualityProfile.StudioQuality,
-    IReadOnlyList<string>? SelectedImageUrls = null);
+    IReadOnlyList<string>? SelectedImageUrls = null,
+    Guid? JobId = null);
 
 public interface IBrowserSessionFrameNotifier
 {

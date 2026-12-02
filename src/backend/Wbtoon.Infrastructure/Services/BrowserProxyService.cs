@@ -179,7 +179,7 @@ public sealed partial class BrowserProxyService(
                     request.TargetLang,
                     request.Profile,
                     inputs,
-                    Guid.NewGuid(),
+                    request.JobId ?? Guid.NewGuid(),
                     activeTrace),
                 ct);
 

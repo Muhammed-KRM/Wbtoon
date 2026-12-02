@@ -25,6 +25,7 @@ import {
 import { ApiClientService } from '../../core/services/api-client.service';
 import { DesktopBridgeService, TauriCaptureBridgePayload } from '../../core/services/desktop-bridge.service';
 import { GlossaryQueueService } from '../../core/services/glossary-queue.service';
+import { SignalrService } from '../../core/services/signalr.service';
 import { WebtoonViewerComponent } from '../reader/webtoon-viewer.component';
 
 interface ClassifiedBrowserImage extends BrowserImageCandidateDto {
@@ -116,9 +117,19 @@ interface ClassifiedBrowserImage extends BrowserImageCandidateDto {
           </div>
 
           @if (translatingProgress()) {
-            <div class="wb-banner" role="status" style="margin-bottom: 0.7rem; border-color: var(--wb-accent-10);">
-              <i class="ri-loader-4-line"></i>
-              <strong> Çeviri İşleniyor:</strong> {{ translatingProgress() }}
+            <div class="wb-banner" role="status" style="margin-bottom: 0.7rem; border-color: var(--wb-accent-10); display: block;">
+              <div>
+                <i class="ri-loader-4-line"></i>
+                <strong> Çeviri İşleniyor ({{ jobTotalPages() }} sayfa):</strong> {{ translatingProgress() }}
+              </div>
+              <div class="wb-progress-track" aria-label="Çeviri ilerlemesi">
+                <div class="wb-progress-fill" [style.width.%]="jobPercent()"></div>
+              </div>
+              <small class="wb-progress-meta">
+                <b>%{{ jobPercent() }}</b> • Aşama: <b>{{ jobStageLabel() }}</b> • Geçen: <b>{{ elapsedLabel() }}</b> •
+                Tahmini kalan: <b>{{ etaLabel() }}</b>
+                @if (jobEvent()?.message) { • {{ jobEvent()?.message }} }
+              </small>
             </div>
           }
 
@@ -423,6 +434,40 @@ export class BrowserWorkspaceComponent implements OnInit, OnDestroy {
   readonly shareActive = signal(false);
   readonly capturedFiles = signal<File[]>([]);
 
+  private readonly signalr = inject(SignalrService);
+  readonly activeJobId = signal<string | null>(null);
+  readonly jobTotalPages = signal(0);
+  private readonly jobStartedAtMs = signal(0);
+  private readonly nowTickMs = signal(Date.now());
+  private jobTimer: ReturnType<typeof setInterval> | null = null;
+
+  readonly jobEvent = computed(() => {
+    const e = this.signalr.latestProgress();
+    const id = this.activeJobId();
+    return e && id && e.jobId.toLowerCase() === id.toLowerCase() ? e : null;
+  });
+  readonly jobPercent = computed(() => Math.max(0, Math.min(100, Math.round(this.jobEvent()?.percent ?? 0))));
+  readonly jobStageLabel = computed(() => {
+    const stage = this.jobEvent()?.stage ?? '';
+    if (/detect|ocr/i.test(stage)) return 'Balon algılama + OCR';
+    if (/translat/i.test(stage)) return 'Türkçe çeviri (LLM)';
+    if (/inpaint/i.test(stage)) return 'Eski yazıları temizleme';
+    if (/typeset|render/i.test(stage)) return 'Türkçe yazı yerleştirme';
+    if (/split|persist|complet|cache/i.test(stage)) return 'Kaydediliyor / Tamamlandı';
+    return stage || 'Başlatılıyor…';
+  });
+  readonly elapsedSeconds = computed(() =>
+    Math.max(0, Math.round((this.nowTickMs() - this.jobStartedAtMs()) / 1000))
+  );
+  readonly elapsedLabel = computed(() => this.formatDuration(this.elapsedSeconds()));
+  readonly etaLabel = computed(() => {
+    const p = this.jobPercent();
+    const el = this.elapsedSeconds();
+    if (p >= 100) return 'bitti';
+    if (p < 15 || el < 5) return 'hesaplanıyor…';
+    return `~${this.formatDuration(Math.round((el * (100 - p)) / p))}`;
+  });
+
   readonly comicPageCount = computed(() => this.detectedImages().filter((i) => i.isComicPage).length);
   readonly otherImageCount = computed(() => this.detectedImages().filter((i) => !i.isComicPage).length);
   readonly visibleStripImages = computed(() => {
@@ -512,6 +557,7 @@ export class BrowserWorkspaceComponent implements OnInit, OnDestroy {
     this.unlistenNavigated?.();
     this.unlistenCaptured?.();
     if (this.wheelTimer) clearTimeout(this.wheelTimer);
+    if (this.jobTimer) clearInterval(this.jobTimer);
     this.stopTabShare();
     void this.hubConnection?.stop();
     const sid = this.sessionId();
@@ -877,8 +923,10 @@ export class BrowserWorkspaceComponent implements OnInit, OnDestroy {
     );
     this.busy.set(true);
     try {
+      const jobId = await this.beginJobTracking(selected.length || this.comicPageCount());
       const res = await firstValueFrom(
         this.apiClient.translateBrowserSessionStrips(sid, {
+          jobId,
           seriesTitle: this.seriesTitle || this.pageTitle(),
           chapterNumber: this.startChapter,
           sourceLang: this.sourceLang,
@@ -894,6 +942,7 @@ export class BrowserWorkspaceComponent implements OnInit, OnDestroy {
       this.statusMessage.set(msg);
     } finally {
       this.translatingProgress.set(null);
+      this.endJobTracking();
       this.busy.set(false);
     }
   }
@@ -1032,8 +1081,10 @@ export class BrowserWorkspaceComponent implements OnInit, OnDestroy {
     );
     this.busy.set(true);
     try {
+      const jobId = await this.beginJobTracking(urls.length);
       const res = await firstValueFrom(
         this.apiClient.translateRemoteImages({
+          jobId,
           pageUrl: this.finalUrl() || this.targetUrl,
           imageUrls: urls,
           seriesTitle: this.seriesTitle,
@@ -1050,6 +1101,7 @@ export class BrowserWorkspaceComponent implements OnInit, OnDestroy {
       this.statusMessage.set(msg);
     } finally {
       this.translatingProgress.set(null);
+      this.endJobTracking();
       this.busy.set(false);
     }
   }
@@ -1094,8 +1146,10 @@ export class BrowserWorkspaceComponent implements OnInit, OnDestroy {
     this.translatingProgress.set(`${files.length} yakalanan kare Türkçeye çevriliyor...`);
     this.busy.set(true);
     try {
+      const jobId = await this.beginJobTracking(files.length);
       const res = await firstValueFrom(
         this.apiClient.translatePages({
+          jobId,
           files,
           seriesTitle: this.seriesTitle,
           chapterNumber: this.startChapter,
@@ -1111,6 +1165,7 @@ export class BrowserWorkspaceComponent implements OnInit, OnDestroy {
       this.statusMessage.set(msg);
     } finally {
       this.translatingProgress.set(null);
+      this.endJobTracking();
       this.busy.set(false);
     }
   }
@@ -1143,6 +1198,43 @@ export class BrowserWorkspaceComponent implements OnInit, OnDestroy {
     } catch {
       // Ignore offline unit test check
     }
+  }
+
+  private async beginJobTracking(totalPages: number): Promise<string> {
+    const jobId =
+      typeof crypto !== 'undefined' && 'randomUUID' in crypto
+        ? crypto.randomUUID()
+        : 'xxxxxxxx-xxxx-4xxx-yxxx-xxxxxxxxxxxx'.replace(/[xy]/g, (c) => {
+            const r = (Math.random() * 16) | 0;
+            return (c === 'x' ? r : (r & 0x3) | 0x8).toString(16);
+          });
+    this.signalr.clearProgress();
+    this.activeJobId.set(jobId);
+    this.jobTotalPages.set(totalPages);
+    this.jobStartedAtMs.set(Date.now());
+    this.nowTickMs.set(Date.now());
+    if (this.jobTimer) clearInterval(this.jobTimer);
+    this.jobTimer = setInterval(() => this.nowTickMs.set(Date.now()), 1000);
+    try {
+      await this.signalr.joinJobGroup(jobId);
+    } catch {
+      // İlerleme çubuğu isteğe bağlıdır; bağlantı kurulamazsa çeviri yine de çalışır.
+    }
+    return jobId;
+  }
+
+  private endJobTracking(): void {
+    if (this.jobTimer) {
+      clearInterval(this.jobTimer);
+      this.jobTimer = null;
+    }
+    this.activeJobId.set(null);
+  }
+
+  private formatDuration(totalSeconds: number): string {
+    const m = Math.floor(totalSeconds / 60);
+    const s = totalSeconds % 60;
+    return m > 0 ? `${m} dk ${s.toString().padStart(2, '0')} sn` : `${s} sn`;
   }
 
   private extractReadableError(err: unknown, fallback: string): string {

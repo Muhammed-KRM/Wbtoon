@@ -336,7 +336,7 @@ public sealed class CdpBrowserSessionService(
                     request.TargetLang,
                     request.Profile,
                     inputs,
-                    Guid.NewGuid(),
+                    request.JobId ?? Guid.NewGuid(),
                     activeTrace),
                 ct);
 
