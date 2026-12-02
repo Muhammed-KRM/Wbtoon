@@ -9,14 +9,19 @@
 ## 1. Aktif Devir Kimliği
 | Alan | Değer |
 | :--- | :--- |
-| **Devir Numarası** | **`#014`** (3 Aşamalı Tarayıcı Planı **Aşama 1 / Yöntem B Tamamlandı — Stop Gate #1**) |
-| **Son Güncelleme (ISO-8601)** | `2026-12-02T10:58:00+03:00` |
+| **Devir Numarası** | **`#015`** (3 Aşamalı Tarayıcı Planı **Aşama 2 / Yöntem C Tamamlandı — Stop Gate #2**) |
+| **Son Güncelleme (ISO-8601)** | `2026-12-02T11:42:00+03:00` |
 | **Ortam / Donanım** | `Windows`, `NVIDIA GeForce GTX 1650 (4096 MiB)`, `15.9 GB RAM`, `.NET 10.0.403`, `Python 3.12.16 (.venv)`, `ONNX Runtime 1.24.4 CUDA`, `Angular 22.3 / Node v26.13.0`, `Flutter 3.50.1 / Dart 3.14.0`, `Rust/Cargo 1.100.1`, `adb 37.0.3`, `Docker 29.8.1` |
-| **Aktif Test / Kalite Kapısı** | `.NET UnitTests: 43/43 PASS` \| `.NET IntegrationTests: 5/5 PASS` \| `Python ruff: 0 Error` \| `Python pytest: 32/32 PASS` \| `TS universal-capture Vitest: 4/4 PASS` \| `RemixIcon Audit: 3229/3229 glif PASS` \| `Angular Vitest: 9/9 PASS (0 Warning)` \| `Flutter analyze & test: 10/10 PASS` \| `Rust cargo test: 8/8 PASS` \| `Store Compliance Audit: PASS` \| **Toplam: 111/111 Test PASS (7/7 Kalite Kapısı)** |
+| **Aktif Test / Kalite Kapısı** | `.NET UnitTests: 43/43 PASS` \| `.NET IntegrationTests: 5/5 PASS` \| `Python ruff: 0 Error` \| `Python pytest: 32/32 PASS` \| `TS universal-capture Vitest: 4/4 PASS` \| `RemixIcon Audit: 3229/3229 glif PASS` \| `Angular Vitest: 9/9 PASS (0 Warning)` \| `Flutter analyze & test: 11/11 PASS` \| `Rust cargo test: 11/11 PASS` \| `Store Compliance Audit: PASS` \| **Toplam: 115/115 Test PASS (7/7 Kalite Kapısı)** |
 | **Aktif Branch / Uzak Repo** | `main` (`https://github.com/Muhammed-KRM/Wbtoon.git`) |
 
-## 2. Tamamlanan İşler Geçmişi (`Devir #014 .. #001`)
-- ✅ **Devir #014 (3 Aşamalı Plan `B → C → A` — Aşama 1 / Yöntem B Tamamlandı; Kullanıcı Testi Bekleniyor):**
+## 2. Tamamlanan İşler Geçmişi (`Devir #015 .. #001`)
+- ✅ **Devir #015 (3 Aşamalı Plan `B → C → A` — Aşama 2 / Yöntem C Tamamlandı; Kullanıcı Testi Bekleniyor):**
+  - **Masaüstü `Tauri 2.13 Native Edge WebView2` (`src/web-desktop/src-tauri`):** `Cargo.toml` (`desktop-gui` + `tauri/unstable` + `url`), `build.rs`, `icons/icon.png` + `icon.ico`, `tauri.conf.json`, `capabilities/default.json`, `src/child_browser.rs` (kalıcı profil, DuckDuckGo `uddg=` çözücü, SSRF engelleme, `wbtoon-bridge.invalid` sıfır-CORS yakalama köprüsü, `wb_webview_*` komutları) ve `main.rs` eklendi; gerçek Windows uygulaması **`wbtoon_desktop.exe`** (`17.14 MB`, `--features desktop-gui`) derlendi ve kök dizine `start-desktop-webview2.bat` eklendi (`Rust cargo test`: `11/11 PASS`).
+  - **Angular `DesktopBridgeService` & Chrome Başlatıcı (`BrowserController.cs` & `BrowserWorkspaceComponent`):** `POST /api/v1/browser/launch-desktop` uç noktası, `DesktopBridgeService` (`ResizeObserver` + `setVisibility`), `NATIVE WEBVIEW2` canlı modu ve normal Chrome sekmesinden tek tıkla masaüstü penceresini açan **`Masaüstü Native WebView2 Penceresinde Aç`** butonu eklendi.
+  - **Mobil `Android WebView` & `iOS WKWebView` + Flutter Testi:** `WbtoonPlatformWebView.kt`, `WebViewImageInterceptor.kt`, `MainActivity.kt` (`com.wbtoon.mobile/native-webview`), `ios/BrowserBridge/WbtoonPlatformWebView.swift`, `MobileBrowserScreen` (`AndroidView`/`UiKitView` + geçmiş/SSRF/güvenlik kapısı) ve `mobile_browser_webview_test.dart` (`Flutter test`: `11/11 PASS`) eklendi.
+  - **🛑 Stop Gate #2:** Aşama 3 (**Yöntem A:** Chrome/Edge `Manifest V3` Eklentisi) için kullanıcı test ve onayı bekleniyor.
+- ✅ **Devir #014 (3 Aşamalı Plan `B → C → A` — Aşama 1 / Yöntem B Tamamlandı; Kullanıcı Testi Bekleniyor):** (`e8305ae`).
   - **Mimari Doküman (`docs/UC_ASAMALI_TARAYICI_MIMARISI_B_C_A.md`):** `1. B → DUR → 2. C → DUR → 3. A` sıralı geliştirme ve durma kapısı dokümanı oluşturuldu.
   - **DuckDuckGo `uddg=` & Meta-Refresh Çözücü (`BrowserProxyService.cs`):** `NormalizeAndUnwrapUrlOrSearch`, `TryUnwrapRedirectUri`, `TryExtractMetaOrJsRedirect` eklendi; DuckDuckGo `/l/?uddg=` yönlendirme sarıcısı ve `<meta http-equiv="refresh">` SSRF koruması korunarak çözüldü (`BrowserProxyServiceTests`: `+2` yeni test PASS).
   - **.NET 10 Canlı Chrome/Edge CDP Oturumu (`IBrowserSessionService`, `CdpBrowserSessionService`, `BrowserSessionHub`):** Kurulu yerel `chrome.exe`/`msedge.exe` üzerinde saf `.NET ClientWebSocket` CDP köprüsü, SignalR `/hubs/browser-session` kare akışı, `POST/GET/DELETE /api/v1/browser/session` uç noktaları, `checkSafetyGate` (Cloudflare/CAPTCHA algılandığında anında durma) ve tarayıcı önbelleğinden tam çözünürlüklü görsel çekimi (`fetch(..., cache: 'force-cache')` + CORS fallback) uygulandı (`CdpBrowserSessionTests`: `+3` yeni test PASS).

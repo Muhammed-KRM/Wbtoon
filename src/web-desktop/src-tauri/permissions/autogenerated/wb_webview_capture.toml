@@ -1,0 +1,11 @@
+# Automatically generated - DO NOT EDIT!
+
+[[permission]]
+identifier = "allow-wb-webview-capture"
+description = "Enables the wb_webview_capture command without any pre-configured scope."
+commands.allow = ["wb_webview_capture"]
+
+[[permission]]
+identifier = "deny-wb-webview-capture"
+description = "Denies the wb_webview_capture command without any pre-configured scope."
+commands.deny = ["wb_webview_capture"]

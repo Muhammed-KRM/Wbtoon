@@ -21,6 +21,7 @@ import {
   TranslatePagesResponseDto,
 } from '../../core/models/wbtoon.models';
 import { ApiClientService } from '../../core/services/api-client.service';
+import { DesktopBridgeService, TauriCaptureBridgePayload } from '../../core/services/desktop-bridge.service';
 import { GlossaryQueueService } from '../../core/services/glossary-queue.service';
 import { WebtoonViewerComponent } from '../reader/webtoon-viewer.component';
 
@@ -33,7 +34,7 @@ import { WebtoonViewerComponent } from '../reader/webtoon-viewer.component';
       @if (translatedResult(); as trRes) {
         <div class="wb-pane-header">
           <div class="nav-controls">
-            <button type="button" class="wb-btn-secondary" (click)="translatedResult.set(null)">
+            <button type="button" class="wb-btn-secondary" (click)="returnFromTranslatedReader()">
               <i class="ri-arrow-left-line"></i> Tarayıcıya Dön
             </button>
             <span class="wb-tag live">{{ trRes.status }}</span>
@@ -56,7 +57,9 @@ import { WebtoonViewerComponent } from '../reader/webtoon-viewer.component';
               <i class="ri-refresh-line"></i>
             </button>
             <strong>{{ pageTitle() }}</strong>
-            @if (liveEngineAvailable()) {
+            @if (isNativeDesktop()) {
+              <span class="wb-tag live">NATIVE WEBVIEW2</span>
+            } @else if (liveEngineAvailable()) {
               <span class="wb-tag live">CANLI CHROMIUM</span>
             } @else {
               <span class="wb-tag">HTML ÖNİZLEME</span>
@@ -66,13 +69,13 @@ import { WebtoonViewerComponent } from '../reader/webtoon-viewer.component';
             <button
               type="button"
               class="wb-btn-primary"
-              [disabled]="busy() || (!sessionId() && detectedImages().length === 0)"
+              [disabled]="busy() || (!isNativeDesktop() && !sessionId() && detectedImages().length === 0)"
               (click)="captureAndTranslateNow()"
             >
               <i class="ri-translate-2"></i>
               {{ busy() ? 'Çevriliyor...' : 'Bu Bölümü Yakala & Çevir' }}
             </button>
-            <button type="button" class="wb-btn-secondary" (click)="showRangeAndAdvanced.set(!showRangeAndAdvanced())">
+            <button type="button" class="wb-btn-secondary" (click)="toggleRangePanel()">
               <i class="ri-settings-3-line"></i> Çoklu Bölüm
             </button>
             <a routerLink="/queue" class="wb-btn-secondary"><i class="ri-list-check-2"></i> Kuyruk ({{ queueItems().length }})</a>
@@ -87,7 +90,7 @@ import { WebtoonViewerComponent } from '../reader/webtoon-viewer.component';
               [(ngModel)]="targetUrl"
               (keyup.enter)="navigate(targetUrl)"
               aria-label="Tarayıcı URL"
-              placeholder="Webtoon adresi (ör. https://xkcd.com) veya aranacak seri..."
+              placeholder="Webtoon adresi (ör. https://asurascans.com/browse/comics) veya aranacak seri..."
             />
             <button type="button" class="wb-btn-primary" (click)="navigate(targetUrl)" [disabled]="busy()">
               <i class="ri-search-line"></i> GİT
@@ -124,7 +127,7 @@ import { WebtoonViewerComponent } from '../reader/webtoon-viewer.component';
             <div class="wb-banner error" role="alert" style="margin-bottom: 0.7rem">
               <i class="ri-shield-keyhole-line"></i>
               <strong> Güvenlik / Doğrulama Kapısı:</strong> {{ safetyAlert() }}
-              <button type="button" class="wb-btn-secondary" style="margin-left: 0.6rem" (click)="viewTab.set('tabshare')">
+              <button type="button" class="wb-btn-secondary" style="margin-left: 0.6rem" (click)="switchViewportTab('tabshare')">
                 <i class="ri-tv-2-line"></i> Açık Sekmeyi Yansıt Moduna Geç →
               </button>
             </div>
@@ -132,15 +135,15 @@ import { WebtoonViewerComponent } from '../reader/webtoon-viewer.component';
 
           <!-- 3 VIEWPORT MODES -->
           <div class="wb-task-tabs" role="tablist">
-            <button type="button" class="wb-task-tab" [class.active]="viewTab() === 'page'" (click)="selectPageTab()">
+            <button type="button" class="wb-task-tab" [class.active]="viewTab() === 'page'" (click)="switchViewportTab('page')">
               <i class="ri-window-line"></i>
               <span>01 // WEB SAYFASI GÖRÜNÜMÜ</span>
             </button>
-            <button type="button" class="wb-task-tab" [class.active]="viewTab() === 'strips'" (click)="viewTab.set('strips')">
+            <button type="button" class="wb-task-tab" [class.active]="viewTab() === 'strips'" (click)="switchViewportTab('strips')">
               <i class="ri-image-2-line"></i>
               <span>02 // GÖRSEL YAKALAYICI ({{ detectedImages().length }})</span>
             </button>
-            <button type="button" class="wb-task-tab" [class.active]="viewTab() === 'tabshare'" (click)="viewTab.set('tabshare')">
+            <button type="button" class="wb-task-tab" [class.active]="viewTab() === 'tabshare'" (click)="switchViewportTab('tabshare')">
               <i class="ri-tv-2-line"></i>
               <span>03 // AÇIK SEKMEYİ CANLI YANSIT</span>
             </button>
@@ -150,6 +153,17 @@ import { WebtoonViewerComponent } from '../reader/webtoon-viewer.component';
             <div class="wb-browser-viewport">
               <div class="wb-cdp-bar">
                 <div class="nav-controls">
+                  @if (isNativeDesktop()) {
+                    <button
+                      type="button"
+                      class="wb-tag"
+                      [class.accent]="renderMode() === 'webview2'"
+                      (click)="switchRenderMode('webview2')"
+                      style="cursor: pointer"
+                    >
+                      <i class="ri-computer-line"></i> Native Edge WebView2
+                    </button>
+                  }
                   <button
                     type="button"
                     class="wb-tag"
@@ -178,7 +192,16 @@ import { WebtoonViewerComponent } from '../reader/webtoon-viewer.component';
                   }
                 </div>
                 <div class="nav-controls">
-                  @if (renderMode() === 'cdp' && sessionId()) {
+                  @if (!isNativeDesktop()) {
+                    <button type="button" class="wb-btn-secondary" (click)="launchNativeDesktopWindow()" [disabled]="busy()">
+                      <i class="ri-computer-line"></i> Masaüstü Native WebView2 Penceresinde Aç
+                    </button>
+                  }
+                  @if (renderMode() === 'webview2' && isNativeDesktop()) {
+                    <button type="button" class="wb-btn-secondary" (click)="captureFromNativeWebView(false)" [disabled]="busy()">
+                      <i class="ri-image-add-line"></i> WebView2 Şeritlerini Tara ({{ detectedImages().length }})
+                    </button>
+                  } @else if (renderMode() === 'cdp' && sessionId()) {
                     <button type="button" class="wb-btn-secondary" (click)="refreshDomStrips()" [disabled]="busy()">
                       <i class="ri-image-add-line"></i> Şeritleri Tara ({{ detectedImages().length }})
                     </button>
@@ -202,7 +225,11 @@ import { WebtoonViewerComponent } from '../reader/webtoon-viewer.component';
                 </div>
               }
 
-              @if (renderMode() === 'cdp' && liveEngineAvailable()) {
+              @if (renderMode() === 'webview2' && isNativeDesktop()) {
+                <div #nativeWebviewHost class="wb-native-webview-host">
+                  <span>Native Edge WebView2 penceresi bu alana yerleştiriliyor... ({{ targetUrl }})</span>
+                </div>
+              } @else if (renderMode() === 'cdp' && liveEngineAvailable()) {
                 <div class="wb-cdp-stage">
                   <canvas
                     #liveBrowserCanvas
@@ -240,7 +267,11 @@ import { WebtoonViewerComponent } from '../reader/webtoon-viewer.component';
                   {{ busy() ? 'İndirilip Çevriliyor...' : 'Seçili Görselleri Türkçeye Çevir (' + selectedImageUrls().length + ')' }}
                 </button>
                 <button type="button" class="wb-btn-secondary" (click)="selectAllImages()">Tümünü Seç / Kaldır</button>
-                @if (renderMode() === 'cdp' && sessionId()) {
+                @if (renderMode() === 'webview2' && isNativeDesktop()) {
+                  <button type="button" class="wb-btn-secondary" (click)="captureFromNativeWebView(false)" [disabled]="busy()">
+                    <i class="ri-refresh-line"></i> WebView2'den Yeniden Tara
+                  </button>
+                } @else if (renderMode() === 'cdp' && sessionId()) {
                   <button type="button" class="wb-btn-secondary" (click)="refreshDomStrips()" [disabled]="busy()">
                     <i class="ri-refresh-line"></i> Canlı Sayfadan Yeniden Tara
                   </button>
@@ -308,12 +339,14 @@ import { WebtoonViewerComponent } from '../reader/webtoon-viewer.component';
 })
 export class BrowserWorkspaceComponent implements OnInit, OnDestroy {
   readonly apiClient = inject(ApiClientService);
+  readonly desktopBridge = inject(DesktopBridgeService);
   private readonly queueService = inject(GlossaryQueueService);
   private readonly sanitizer = inject(DomSanitizer);
   private readonly route = inject(ActivatedRoute);
 
   @ViewChild('shareVideo') shareVideoRef?: ElementRef<HTMLVideoElement>;
   @ViewChild('liveBrowserCanvas') liveCanvasRef?: ElementRef<HTMLCanvasElement>;
+  @ViewChild('nativeWebviewHost') nativeHostRef?: ElementRef<HTMLDivElement>;
 
   targetUrl = 'https://www.google.com';
   seriesTitle = 'Return of the Crazy Demon';
@@ -321,16 +354,19 @@ export class BrowserWorkspaceComponent implements OnInit, OnDestroy {
   startChapter = 222;
   endChapter = 223;
 
+  readonly isNativeDesktop = signal(this.desktopBridge.isTauriDesktop());
   readonly showRangeAndAdvanced = signal(false);
   readonly viewTab = signal<'page' | 'strips' | 'tabshare'>('page');
-  readonly renderMode = signal<'cdp' | 'proxy'>('cdp');
+  readonly renderMode = signal<'webview2' | 'cdp' | 'proxy'>(
+    this.desktopBridge.isTauriDesktop() ? 'webview2' : 'cdp'
+  );
   readonly liveEngineAvailable = signal(true);
   readonly sessionId = signal<string | null>(null);
   readonly pageTitle = signal('Gömülü Tarayıcı');
   readonly finalUrl = signal('https://www.google.com');
   readonly busy = signal(false);
   readonly safetyAlert = signal<string | null>(null);
-  readonly statusMessage = signal('Canlı tarayıcı hazırlanıyor...');
+  readonly statusMessage = signal('Tarayıcı hazırlanıyor...');
   readonly queueItems = signal<DownloadQueueItemDto[]>([]);
   readonly detectedImages = signal<BrowserImageCandidateDto[]>([]);
   readonly detectedLinks = signal<BrowserLinkCandidateDto[]>([]);
@@ -348,6 +384,13 @@ export class BrowserWorkspaceComponent implements OnInit, OnDestroy {
   private lastFrameBase64: string | null = null;
   private wheelTimer: ReturnType<typeof setTimeout> | null = null;
   private pendingWheelDeltaY = 0;
+  private hostResizeObserver: ResizeObserver | null = null;
+  private unlistenNavigated: (() => void) | null = null;
+  private unlistenCaptured: (() => void) | null = null;
+
+  private readonly windowGeometryListener = () => {
+    void this.syncNativeWebViewBounds();
+  };
 
   private readonly messageListener = (ev: MessageEvent) => {
     const data = ev.data as { type?: string; url?: string } | null;
@@ -357,7 +400,24 @@ export class BrowserWorkspaceComponent implements OnInit, OnDestroy {
   };
 
   ngOnInit(): void {
-    if (typeof window !== 'undefined') window.addEventListener('message', this.messageListener);
+    if (typeof window !== 'undefined') {
+      window.addEventListener('message', this.messageListener);
+      window.addEventListener('resize', this.windowGeometryListener);
+      window.addEventListener('scroll', this.windowGeometryListener, true);
+    }
+    if (this.isNativeDesktop()) {
+      void this.desktopBridge
+        .listen<string>('wb-webview-navigated', (u) => {
+          if (u) {
+            this.targetUrl = u;
+            this.finalUrl.set(u);
+          }
+        })
+        .then((fn) => { this.unlistenNavigated = fn; });
+      void this.desktopBridge
+        .listen<TauriCaptureBridgePayload>('wb-webview-captured', (p) => this.applyTauriCapturePayload(p))
+        .then((fn) => { this.unlistenCaptured = fn; });
+    }
     void this.refreshQueue();
     const initialUrl = this.route.snapshot.queryParamMap.get('url');
     if (initialUrl?.trim()) this.targetUrl = initialUrl.trim();
@@ -365,7 +425,14 @@ export class BrowserWorkspaceComponent implements OnInit, OnDestroy {
   }
 
   ngOnDestroy(): void {
-    if (typeof window !== 'undefined') window.removeEventListener('message', this.messageListener);
+    if (typeof window !== 'undefined') {
+      window.removeEventListener('message', this.messageListener);
+      window.removeEventListener('resize', this.windowGeometryListener);
+      window.removeEventListener('scroll', this.windowGeometryListener, true);
+    }
+    this.hostResizeObserver?.disconnect();
+    this.unlistenNavigated?.();
+    this.unlistenCaptured?.();
     if (this.wheelTimer) clearTimeout(this.wheelTimer);
     this.stopTabShare();
     void this.hubConnection?.stop();
@@ -373,12 +440,19 @@ export class BrowserWorkspaceComponent implements OnInit, OnDestroy {
     if (sid) {
       this.apiClient.closeBrowserSession(sid).subscribe({ error: () => {} });
     }
+    if (this.isNativeDesktop()) {
+      void this.desktopBridge.closeEmbeddedWebview();
+    }
   }
 
-  canNavBack(): boolean { return this.navIdx > 0 || (this.renderMode() === 'cdp' && !!this.sessionId()); }
-  canNavForward(): boolean { return this.navIdx < this.navHistory.length - 1 || (this.renderMode() === 'cdp' && !!this.sessionId()); }
+  canNavBack(): boolean { return this.navIdx > 0 || this.renderMode() === 'webview2' || (this.renderMode() === 'cdp' && !!this.sessionId()); }
+  canNavForward(): boolean { return this.navIdx < this.navHistory.length - 1 || this.renderMode() === 'webview2' || (this.renderMode() === 'cdp' && !!this.sessionId()); }
 
   navBack(): void {
+    if (this.renderMode() === 'webview2' && this.isNativeDesktop()) {
+      void this.desktopBridge.historyAction('back');
+      return;
+    }
     if (this.renderMode() === 'cdp' && this.liveEngineAvailable() && this.sessionId()) {
       void this.dispatchCdpInput({ type: 'back' });
       return;
@@ -387,6 +461,10 @@ export class BrowserWorkspaceComponent implements OnInit, OnDestroy {
   }
 
   navForward(): void {
+    if (this.renderMode() === 'webview2' && this.isNativeDesktop()) {
+      void this.desktopBridge.historyAction('forward');
+      return;
+    }
     if (this.renderMode() === 'cdp' && this.liveEngineAvailable() && this.sessionId()) {
       void this.dispatchCdpInput({ type: 'forward' });
       return;
@@ -395,6 +473,10 @@ export class BrowserWorkspaceComponent implements OnInit, OnDestroy {
   }
 
   reloadActive(): void {
+    if (this.renderMode() === 'webview2' && this.isNativeDesktop()) {
+      void this.desktopBridge.historyAction('reload');
+      return;
+    }
     if (this.renderMode() === 'cdp' && this.liveEngineAvailable() && this.sessionId()) {
       void this.dispatchCdpInput({ type: 'reload' });
       return;
@@ -408,15 +490,38 @@ export class BrowserWorkspaceComponent implements OnInit, OnDestroy {
     void this.navigate(this.targetUrl);
   }
 
-  selectPageTab(): void {
-    this.viewTab.set('page');
-    if (this.lastFrameBase64) {
+  toggleRangePanel(): void {
+    this.showRangeAndAdvanced.set(!this.showRangeAndAdvanced());
+    setTimeout(() => void this.syncNativeWebViewBounds(), 30);
+  }
+
+  switchViewportTab(tab: 'page' | 'strips' | 'tabshare'): void {
+    this.viewTab.set(tab);
+    if (this.isNativeDesktop() && this.renderMode() === 'webview2') {
+      void this.desktopBridge.setVisibility(tab === 'page' && !this.translatedResult());
+      if (tab === 'page') {
+        setTimeout(() => void this.syncNativeWebViewBounds(), 30);
+      }
+    }
+    if (tab === 'page' && this.lastFrameBase64) {
       setTimeout(() => this.paintCanvasFrame(this.lastFrameBase64!), 0);
     }
   }
 
-  switchRenderMode(mode: 'cdp' | 'proxy'): void {
+  returnFromTranslatedReader(): void {
+    this.translatedResult.set(null);
+    if (this.isNativeDesktop() && this.renderMode() === 'webview2' && this.viewTab() === 'page') {
+      void this.desktopBridge.setVisibility(true);
+      setTimeout(() => void this.syncNativeWebViewBounds(), 30);
+    }
+  }
+
+  switchRenderMode(mode: 'webview2' | 'cdp' | 'proxy'): void {
+    const prev = this.renderMode();
     this.renderMode.set(mode);
+    if (prev === 'webview2' && mode !== 'webview2' && this.isNativeDesktop()) {
+      void this.desktopBridge.setVisibility(false);
+    }
     void this.navigate(this.targetUrl, false);
   }
 
@@ -425,12 +530,33 @@ export class BrowserWorkspaceComponent implements OnInit, OnDestroy {
     this.statusMessage.set('Otomasyon güvenlik kapısı nedeniyle durduruldu.');
   }
 
+  async launchNativeDesktopWindow(): Promise<void> {
+    this.busy.set(true);
+    try {
+      const res = await firstValueFrom(this.apiClient.launchNativeDesktopWindow(this.targetUrl));
+      this.statusMessage.set(
+        res.launched
+          ? `${res.executable} (Native Edge WebView2) açıldı! Doğrulama veya giriş yaptıktan sonra üstten bölümü yakalayabilirsin.`
+          : res.error || 'Masaüstü WebView2 penceresi açılamadı.'
+      );
+    } catch (err: unknown) {
+      this.statusMessage.set(err instanceof Error ? err.message : 'Masaüstü WebView2 penceresi başlatılamadı.');
+    } finally {
+      this.busy.set(false);
+    }
+  }
+
   async navigate(urlOrQuery: string, pushHistory = true): Promise<void> {
     const q = (urlOrQuery || 'https://www.google.com').trim();
     this.targetUrl = q;
     this.safetyAlert.set(null);
     this.busy.set(true);
     try {
+      if (this.renderMode() === 'webview2' && this.isNativeDesktop()) {
+        setTimeout(() => { void this.openOrNavigateNativeWebView(q, pushHistory); }, 30);
+        return;
+      }
+
       if (this.renderMode() === 'cdp') {
         const res = await firstValueFrom(
           this.apiClient.openBrowserSession({
@@ -448,7 +574,6 @@ export class BrowserWorkspaceComponent implements OnInit, OnDestroy {
           void this.ensureHubConnected(res.sessionId);
           return;
         }
-        // Binary missing fallback -> continue seamlessly via proxy inspect
         this.renderMode.set('proxy');
       }
 
@@ -474,6 +599,91 @@ export class BrowserWorkspaceComponent implements OnInit, OnDestroy {
     } finally {
       this.busy.set(false);
     }
+  }
+
+  private async openOrNavigateNativeWebView(url: string, pushHistory: boolean): Promise<void> {
+    const hostEl = this.nativeHostRef?.nativeElement;
+    const rect = hostEl?.getBoundingClientRect() ?? new DOMRect(80, 260, 1080, 620);
+    const validated = await this.desktopBridge.openEmbeddedWebview(
+      url,
+      Math.max(0, Math.round(rect.left)),
+      Math.max(0, Math.round(rect.top)),
+      Math.max(200, Math.round(rect.width)),
+      Math.max(200, Math.round(rect.height))
+    );
+    this.targetUrl = validated;
+    this.finalUrl.set(validated);
+    this.pageTitle.set(validated);
+    if (pushHistory) {
+      this.navHistory = [...this.navHistory.slice(0, this.navIdx + 1), validated];
+      this.navIdx = this.navHistory.length - 1;
+    }
+    this.statusMessage.set(`Native Edge WebView2 açık: ${validated}`);
+    this.attachHostResizeObserver();
+  }
+
+  private attachHostResizeObserver(): void {
+    const hostEl = this.nativeHostRef?.nativeElement;
+    if (!hostEl || typeof ResizeObserver === 'undefined') return;
+    this.hostResizeObserver?.disconnect();
+    this.hostResizeObserver = new ResizeObserver(() => {
+      void this.syncNativeWebViewBounds();
+    });
+    this.hostResizeObserver.observe(hostEl);
+  }
+
+  private async syncNativeWebViewBounds(): Promise<void> {
+    if (!this.isNativeDesktop() || this.renderMode() !== 'webview2' || this.viewTab() !== 'page' || this.translatedResult()) {
+      return;
+    }
+    const hostEl = this.nativeHostRef?.nativeElement;
+    if (!hostEl) return;
+    const rect = hostEl.getBoundingClientRect();
+    if (rect.width < 120 || rect.height < 120) return;
+    await this.desktopBridge.updateBounds(
+      Math.max(0, Math.round(rect.left)),
+      Math.max(0, Math.round(rect.top)),
+      Math.round(rect.width),
+      Math.round(rect.height)
+    );
+  }
+
+  async captureFromNativeWebView(translateAfter: boolean): Promise<void> {
+    if (!this.isNativeDesktop()) return;
+    this.busy.set(true);
+    try {
+      const payload = await this.desktopBridge.captureEmbeddedWebview();
+      this.applyTauriCapturePayload(payload);
+      if (translateAfter && !payload.safety.blocked && payload.strips.length > 0) {
+        this.busy.set(false);
+        await this.translateSelectedImages();
+      }
+    } catch (err: unknown) {
+      this.statusMessage.set(err instanceof Error ? err.message : 'WebView2 yakalaması başarısız oldu.');
+    } finally {
+      this.busy.set(false);
+    }
+  }
+
+  private applyTauriCapturePayload(payload: TauriCaptureBridgePayload): void {
+    if (payload.pageUrl) {
+      this.targetUrl = payload.pageUrl;
+      this.finalUrl.set(payload.pageUrl);
+    }
+    if (payload.safety?.blocked) {
+      this.detectedImages.set([]);
+      this.selectedImageUrls.set([]);
+      this.reportSafetyBlocked(payload.safety.detail || 'Doğrulama kapısı algılandı.');
+      return;
+    }
+    const imgs: BrowserImageCandidateDto[] = (payload.strips ?? []).map((s, idx) => ({
+      index: idx,
+      url: s.normalizedUrl || s.src,
+      alt: `Panel #${idx + 1}`,
+    }));
+    this.detectedImages.set(imgs);
+    this.selectedImageUrls.set(imgs.map((i) => i.url));
+    this.statusMessage.set(`Native WebView2 üzerinden ${imgs.length} tam çözünürlüklü panel yakalandı.`);
   }
 
   onCanvasClick(ev: MouseEvent): void {
@@ -528,6 +738,10 @@ export class BrowserWorkspaceComponent implements OnInit, OnDestroy {
   }
 
   async captureAndTranslateNow(): Promise<void> {
+    if (this.renderMode() === 'webview2' && this.isNativeDesktop()) {
+      await this.captureFromNativeWebView(true);
+      return;
+    }
     if (this.renderMode() === 'cdp' && this.liveEngineAvailable() && this.sessionId()) {
       await this.translateCdpSessionStrips();
       return;
@@ -683,6 +897,9 @@ export class BrowserWorkspaceComponent implements OnInit, OnDestroy {
     }
     const urls = this.selectedImageUrls();
     if (urls.length === 0 || this.busy()) return;
+    if (this.isNativeDesktop()) {
+      void this.desktopBridge.setVisibility(false);
+    }
     this.busy.set(true);
     try {
       const res = await firstValueFrom(

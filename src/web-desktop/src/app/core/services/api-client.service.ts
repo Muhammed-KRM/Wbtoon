@@ -114,6 +114,13 @@ export class ApiClientService {
     return this.http.delete<void>(`${this.apiBaseUrl}/browser/session/${encodeURIComponent(sessionId)}`);
   }
 
+  launchNativeDesktopWindow(url?: string): Observable<{ launched: boolean; executable?: string; error?: string }> {
+    return this.http.post<{ launched: boolean; executable?: string; error?: string }>(
+      `${this.apiBaseUrl}/browser/launch-desktop`,
+      { url: url || null }
+    );
+  }
+
   getChapters(): Observable<ChapterSummaryDto[]> {
     return this.http.get<ChapterSummaryDto[]>(`${this.apiBaseUrl}/translate/chapters`);
   }

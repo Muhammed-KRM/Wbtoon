@@ -153,7 +153,7 @@ flowchart TD
 
 ---
 
-### AŞAMA 2 (YÖNTEM C): Masaüstü (`Tauri v2 Native WebView2`) & Mobil (`Flutter Native WebView`) Gömülü Tarayıcı
+### AŞAMA 2 (YÖNTEM C): Masaüstü (`Tauri v2 Native WebView2`) & Mobil (`Flutter Native WebView`) Gömülü Tarayıcı — ✅ TAMAMLANDI (`Devir #015`, Kullanıcı Testi Bekleniyor — Stop Gate #2)
 
 **Hedef:** Uygulama masaüstü `.exe` (Tauri 2) veya mobil uygulama (Flutter Android/iOS) olarak açıldığında, hiçbir proxy veya CDP uzaktan kontrol kanalı olmadan işletim sisteminin gerçek **`Edge WebView2`** / **`android.webkit.WebView`** / **`WKWebView`** bileşenini doğrudan uygulama penceresinin içerik dikdörtgenine gömmek ve `universal-capture.iife.js` ile sayfadaki şeritleri yakalamak.
 

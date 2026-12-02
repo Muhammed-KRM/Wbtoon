@@ -1,0 +1,11 @@
+# Automatically generated - DO NOT EDIT!
+
+[[permission]]
+identifier = "allow-wb-webview-visibility"
+description = "Enables the wb_webview_visibility command without any pre-configured scope."
+commands.allow = ["wb_webview_visibility"]
+
+[[permission]]
+identifier = "deny-wb-webview-visibility"
+description = "Denies the wb_webview_visibility command without any pre-configured scope."
+commands.deny = ["wb_webview_visibility"]

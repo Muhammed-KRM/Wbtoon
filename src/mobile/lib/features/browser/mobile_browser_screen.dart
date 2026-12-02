@@ -1,7 +1,8 @@
-/// Embedded mobile browser hub (Google default, safety-guard banner, picker, and batch queue).
+/// Embedded mobile native WebView hub (Android WebView / iOS WKWebView, safety-guard banner, picker, and batch queue).
 library;
 
 import 'dart:convert';
+import 'dart:io' show Platform;
 import 'package:flutter/services.dart';
 import 'package:material_ui/material_ui.dart';
 
@@ -20,7 +21,9 @@ class QueuedChapterEntry {
 }
 
 class MobileBrowserScreen extends StatefulWidget {
-  const MobileBrowserScreen({super.key});
+  const MobileBrowserScreen({super.key, this.enablePlatformWebView});
+
+  final bool? enablePlatformWebView;
 
   @override
   State<MobileBrowserScreen> createState() => _MobileBrowserScreenState();
@@ -35,12 +38,85 @@ class _MobileBrowserScreenState extends State<MobileBrowserScreen> {
   String _safetyWarning = '';
   String _status = 'Google ile başlayın veya okuduğunuz serinin URL adresini girin.';
   bool _pickerActive = false;
+  int _capturedStripCount = 0;
+
+  @override
+  void initState() {
+    super.initState();
+    _browserChannel.setMethodCallHandler(_handleNativeEvent);
+  }
+
+  Future<dynamic> _handleNativeEvent(MethodCall call) async {
+    if (!mounted) return null;
+    if (call.method == 'onUrlChanged') {
+      final newUrl = call.arguments?.toString();
+      if (newUrl != null && newUrl.isNotEmpty) {
+        setState(() => _urlCtrl.text = newUrl);
+      }
+    } else if (call.method == 'onCapturePayload') {
+      final raw = call.arguments?.toString() ?? '{}';
+      _applyCapturePayloadJson(raw);
+    }
+    return null;
+  }
+
+  void _applyCapturePayloadJson(String raw) {
+    if (!raw.trim().startsWith('{')) return;
+    final payload = jsonDecode(raw) as Map<String, dynamic>;
+    final type = payload['type']?.toString() ?? '';
+    if (type == 'safety_blocked') {
+      final safety = payload['safety'] as Map<String, dynamic>? ?? const {};
+      setState(() {
+        _capturedStripCount = 0;
+        _safetyWarning = safety['detail']?.toString() ??
+            'CAPTCHA veya ücretli bölüm algılandı; otomasyon durduruldu.';
+        _status = 'Kullanıcı doğrulaması bekleniyor.';
+      });
+      return;
+    }
+    final strips = payload['strips'] as List<dynamic>? ?? const [];
+    setState(() {
+      _safetyWarning = '';
+      _capturedStripCount = strips.length;
+      _status = '${strips.length} sayfa görseli Y sırasına göre yakalandı.';
+    });
+  }
 
   @override
   void dispose() {
+    _browserChannel.setMethodCallHandler(null);
     _urlCtrl.dispose();
     _selectorCtrl.dispose();
     super.dispose();
+  }
+
+  Future<void> _navigateToUrl() async {
+    final target = _urlCtrl.text.trim();
+    setState(() {
+      _safetyWarning = '';
+      _status = 'Native WebView yükleniyor: $target';
+    });
+    try {
+      final resolved = await _browserChannel.invokeMethod<String>('loadUrl', {'url': target});
+      if (mounted && resolved != null && resolved.isNotEmpty) {
+        setState(() {
+          _urlCtrl.text = resolved;
+          _status = 'Native WebView açık: $resolved';
+        });
+      }
+    } on MissingPluginException {
+      // Widget tests without Android/iOS host attached
+    } on PlatformException catch (e) {
+      if (mounted) setState(() => _status = e.message ?? 'Geçersiz veya engellenmiş adres.');
+    }
+  }
+
+  Future<void> _historyAction(String method) async {
+    try {
+      await _browserChannel.invokeMethod<bool>(method);
+    } on MissingPluginException {
+      // Ignored in headless tests
+    }
   }
 
   Future<void> _captureCurrentChapter() async {
@@ -49,21 +125,10 @@ class _MobileBrowserScreenState extends State<MobileBrowserScreen> {
       _status = 'Evrensel DOM ranker betiği çalıştırılıyor...';
     });
     try {
+      await _browserChannel.invokeMethod<bool>('triggerCapture', {'selector': _selectorCtrl.text.trim()});
       final raw = await _browserChannel.invokeMethod<String>('getLastPayload');
       if (raw != null && raw.trim().startsWith('{')) {
-        final payload = jsonDecode(raw) as Map<String, dynamic>;
-        final type = payload['type']?.toString() ?? '';
-        if (type == 'safety_blocked') {
-          final safety = payload['safety'] as Map<String, dynamic>? ?? const {};
-          setState(() {
-            _safetyWarning = safety['detail']?.toString() ??
-                'CAPTCHA veya ücretli bölüm algılandı; otomasyon durduruldu.';
-            _status = 'Kullanıcı doğrulaması bekleniyor.';
-          });
-          return;
-        }
-        final strips = payload['strips'] as List<dynamic>? ?? const [];
-        setState(() => _status = '${strips.length} sayfa görseli görsel Y sırasına göre yakalandı.');
+        _applyCapturePayloadJson(raw);
         return;
       }
     } on MissingPluginException {
@@ -85,6 +150,42 @@ class _MobileBrowserScreenState extends State<MobileBrowserScreen> {
     });
   }
 
+  Widget _buildNativeWebViewSurface() {
+    final useNative = widget.enablePlatformWebView ?? (Platform.isAndroid || Platform.isIOS);
+    if (useNative && Platform.isAndroid) {
+      return SizedBox(
+        height: 360,
+        child: AndroidView(
+          viewType: 'com.wbtoon.mobile/native-webview',
+          creationParams: {'initialUrl': _urlCtrl.text.trim()},
+          creationParamsCodec: const StandardMessageCodec(),
+        ),
+      );
+    }
+    if (useNative && Platform.isIOS) {
+      return SizedBox(
+        height: 360,
+        child: UiKitView(
+          viewType: 'com.wbtoon.mobile/native-webview',
+          creationParams: {'initialUrl': _urlCtrl.text.trim()},
+          creationParamsCodec: const StandardMessageCodec(),
+        ),
+      );
+    }
+    return Container(
+      height: 150,
+      decoration: BoxDecoration(border: Border.all(color: Colors.white24)),
+      padding: const EdgeInsets.all(12),
+      child: Center(
+        child: Text(
+          'Native WebView hazır (Android WebView / iOS WKWebView)\nHedef: ${_urlCtrl.text.trim()}',
+          textAlign: TextAlign.center,
+          style: const TextStyle(fontSize: 12),
+        ),
+      ),
+    );
+  }
+
   @override
   Widget build(BuildContext context) {
     return ListView(
@@ -92,6 +193,21 @@ class _MobileBrowserScreenState extends State<MobileBrowserScreen> {
       children: [
         Row(
           children: [
+            IconButton(
+              onPressed: () => _historyAction('goBack'),
+              icon: const Icon(Icons.chevron_left),
+              tooltip: 'Önceki Sayfa',
+            ),
+            IconButton(
+              onPressed: () => _historyAction('goForward'),
+              icon: const Icon(Icons.chevron_right),
+              tooltip: 'Sonraki Sayfa',
+            ),
+            IconButton(
+              onPressed: () => _historyAction('reload'),
+              icon: const Icon(Icons.refresh),
+              tooltip: 'Yenile',
+            ),
             Expanded(
               child: TextField(
                 controller: _urlCtrl,
@@ -101,12 +217,13 @@ class _MobileBrowserScreenState extends State<MobileBrowserScreen> {
                   border: OutlineInputBorder(),
                   isDense: true,
                 ),
+                onSubmitted: (_) => _navigateToUrl(),
               ),
             ),
             const SizedBox(width: 8),
             FilledButton(
-              onPressed: _captureCurrentChapter,
-              child: const Text('Git / Yakala'),
+              onPressed: _navigateToUrl,
+              child: const Text('Git'),
             ),
           ],
         ),
@@ -122,11 +239,18 @@ class _MobileBrowserScreenState extends State<MobileBrowserScreen> {
           ),
         Card(
           child: Padding(
+            padding: const EdgeInsets.all(10),
+            child: _buildNativeWebViewSurface(),
+          ),
+        ),
+        const SizedBox(height: 8),
+        Card(
+          child: Padding(
             padding: const EdgeInsets.all(12),
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
-                Text(_status, style: const TextStyle(fontSize: 13)),
+                Text('$_status (Yakalanan panel: $_capturedStripCount)', style: const TextStyle(fontSize: 13)),
                 const SizedBox(height: 10),
                 Wrap(
                   spacing: 8,

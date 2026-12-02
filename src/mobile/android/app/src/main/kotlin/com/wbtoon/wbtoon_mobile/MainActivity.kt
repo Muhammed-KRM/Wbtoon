@@ -24,6 +24,10 @@ class MainActivity : FlutterActivity() {
 
         val browserChannel = MethodChannel(flutterEngine.dartExecutor.binaryMessenger, "com.wbtoon.mobile/browser")
         browserInterceptor = WebViewImageInterceptor(applicationContext, browserChannel)
+        flutterEngine.platformViewsController.registry.registerViewFactory(
+            "com.wbtoon.mobile/native-webview",
+            WbtoonPlatformWebViewFactory(browserInterceptor)
+        )
         bubbleChannel = MethodChannel(flutterEngine.dartExecutor.binaryMessenger, "com.wbtoon.mobile/bubble").also { ch ->
             ch.setMethodCallHandler { call, result -> handleBubbleCall(call, result) }
         }

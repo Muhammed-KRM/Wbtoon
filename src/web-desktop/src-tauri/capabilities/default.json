@@ -1,0 +1,19 @@
+{
+  "$schema": "../gen/schemas/desktop-schema.json",
+  "identifier": "default",
+  "description": "Default capability for Wbtoon AI Studio Native WebView2 desktop window",
+  "windows": ["main"],
+  "remote": {
+    "urls": ["http://127.0.0.1:4400/*", "http://localhost:4400/*"]
+  },
+  "permissions": [
+    "core:default",
+    "allow-wb-webview-open",
+    "allow-wb-webview-bounds",
+    "allow-wb-webview-navigate",
+    "allow-wb-webview-visibility",
+    "allow-wb-webview-capture",
+    "allow-wb-webview-close",
+    "allow-wb-webview-history"
+  ]
+}

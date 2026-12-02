@@ -35,7 +35,7 @@ try {
         $_.Name -notmatch 'test|spec'
     }
     foreach ($f in $srcFiles) {
-        if ($f.Extension -in @('.ttf','.png','.jpg','.onnx','.jar','.lock','.so','.dll')) { continue }
+        if ($f.Extension -in @('.ttf','.png','.jpg','.ico','.exe','.onnx','.jar','.lock','.so','.dll')) { continue }
         $txt = Get-Content $f.FullName -Raw -ErrorAction SilentlyContinue
         if (-not $txt) { continue }
         if ($txt -match 'sk-[A-Za-z0-9]{20,}' -or $txt -match 'AIza[0-9A-Za-z_-]{20,}') {

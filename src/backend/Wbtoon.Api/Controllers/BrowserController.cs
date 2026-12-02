@@ -167,6 +167,71 @@ public sealed class BrowserController(
         return NoContent();
     }
 
+    public sealed record LaunchDesktopWindowRequestDto(string? Url = null);
+
+    [HttpPost("launch-desktop")]
+    public async Task<IActionResult> LaunchDesktopWebViewWindow(
+        [FromBody] LaunchDesktopWindowRequestDto? request,
+        CancellationToken ct = default)
+    {
+        var initialUrl = request?.Url?.Trim() ?? string.Empty;
+        if (!string.IsNullOrWhiteSpace(initialUrl) && !Wbtoon.Infrastructure.Services.BrowserProxyService.IsDefaultStartPage(initialUrl))
+        {
+            var safeUri = Wbtoon.Infrastructure.Services.BrowserProxyService.NormalizeAndUnwrapUrlOrSearch(initialUrl);
+            try
+            {
+                await Wbtoon.Infrastructure.Services.BrowserProxyService.ValidateSafePublicUriAsync(safeUri, null, ct);
+                initialUrl = safeUri.AbsoluteUri;
+            }
+            catch (UnauthorizedAccessException ex)
+            {
+                return StatusCode(StatusCodes.Status403Forbidden, new { error = ex.Message });
+            }
+        }
+
+        var exePath = FindDesktopExecutable();
+        if (exePath is null)
+        {
+            return NotFound(new
+            {
+                launched = false,
+                error = "wbtoon_desktop.exe henüz derlenmemiş (cargo build --features desktop-gui gerekir)."
+            });
+        }
+
+        var psi = new System.Diagnostics.ProcessStartInfo(exePath)
+        {
+            UseShellExecute = false,
+            WorkingDirectory = Path.GetDirectoryName(exePath) ?? Directory.GetCurrentDirectory(),
+        };
+        if (!string.IsNullOrWhiteSpace(initialUrl))
+        {
+            psi.Environment["WBTOON_INITIAL_URL"] = initialUrl;
+        }
+        System.Diagnostics.Process.Start(psi);
+        return Ok(new { launched = true, executable = Path.GetFileName(exePath) });
+    }
+
+    private static string? FindDesktopExecutable()
+    {
+        var dir = new DirectoryInfo(Directory.GetCurrentDirectory());
+        while (dir is not null)
+        {
+            foreach (var rel in new[]
+            {
+                Path.Combine("src", "web-desktop", "src-tauri", "target", "release", "wbtoon_desktop.exe"),
+                Path.Combine("src", "web-desktop", "src-tauri", "target", "debug", "wbtoon_desktop.exe"),
+            })
+            {
+                var candidate = Path.Combine(dir.FullName, rel);
+                if (System.IO.File.Exists(candidate))
+                    return candidate;
+            }
+            dir = dir.Parent;
+        }
+        return null;
+    }
+
     private Guid ResolveUserId()
     {
         var claimValue = User.FindFirstValue(ClaimTypes.NameIdentifier)

@@ -1,0 +1,11 @@
+# Automatically generated - DO NOT EDIT!
+
+[[permission]]
+identifier = "allow-wb-webview-bounds"
+description = "Enables the wb_webview_bounds command without any pre-configured scope."
+commands.allow = ["wb_webview_bounds"]
+
+[[permission]]
+identifier = "deny-wb-webview-bounds"
+description = "Denies the wb_webview_bounds command without any pre-configured scope."
+commands.deny = ["wb_webview_bounds"]

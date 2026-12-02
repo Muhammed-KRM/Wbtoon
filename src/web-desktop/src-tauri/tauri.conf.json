@@ -10,13 +10,22 @@
     "frontendDist": "../dist/web-desktop/browser"
   },
   "app": {
+    "withGlobalTauri": true,
     "windows": [
       {
-        "title": "Wbtoon AI Studio",
+        "label": "main",
+        "title": "Wbtoon AI Studio — Native WebView2",
         "width": 1360,
         "height": 880,
         "resizable": true
       }
+    ]
+  },
+  "bundle": {
+    "active": false,
+    "icon": [
+      "icons/icon.png",
+      "icons/icon.ico"
     ]
   }
 }

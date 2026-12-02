@@ -34,6 +34,7 @@ dist/
 
 # Rust / Tauri
 target/
+src/web-desktop/src-tauri/gen/schemas/
 
 # Flutter / Android / iOS
 .dart_tool/
