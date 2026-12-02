@@ -439,6 +439,8 @@ export class BrowserWorkspaceComponent implements OnInit, OnDestroy {
   readonly jobTotalPages = signal(0);
   private readonly jobStartedAtMs = signal(0);
   private readonly nowTickMs = signal(Date.now());
+  private readonly estimatedTotalSec = signal(0);
+  private lastCalibratedPercent = 0;
   private jobTimer: ReturnType<typeof setInterval> | null = null;
 
   readonly jobEvent = computed(() => {
@@ -462,10 +464,13 @@ export class BrowserWorkspaceComponent implements OnInit, OnDestroy {
   readonly elapsedLabel = computed(() => this.formatDuration(this.elapsedSeconds()));
   readonly etaLabel = computed(() => {
     const p = this.jobPercent();
-    const el = this.elapsedSeconds();
     if (p >= 100) return 'bitti';
-    if (p < 15 || el < 5) return 'hesaplanıyor…';
-    return `~${this.formatDuration(Math.round((el * (100 - p)) / p))}`;
+    const el = this.elapsedSeconds();
+    const total = this.estimatedTotalSec();
+    if (total <= 0) return 'hesaplanıyor…';
+    const remaining = total - el;
+    if (remaining <= 5) return 'neredeyse bitti…';
+    return `~${this.formatDuration(remaining)}`;
   });
 
   readonly comicPageCount = computed(() => this.detectedImages().filter((i) => i.isComicPage).length);
@@ -1213,8 +1218,20 @@ export class BrowserWorkspaceComponent implements OnInit, OnDestroy {
     this.jobTotalPages.set(totalPages);
     this.jobStartedAtMs.set(Date.now());
     this.nowTickMs.set(Date.now());
+    this.estimatedTotalSec.set(Math.max(15, Math.round(Math.max(1, totalPages) * 7)));
+    this.lastCalibratedPercent = 0;
     if (this.jobTimer) clearInterval(this.jobTimer);
-    this.jobTimer = setInterval(() => this.nowTickMs.set(Date.now()), 1000);
+    this.jobTimer = setInterval(() => {
+      const now = Date.now();
+      this.nowTickMs.set(now);
+      const p = this.jobPercent();
+      if (p > this.lastCalibratedPercent && p >= 30 && p < 100) {
+        const el = Math.max(1, Math.round((now - this.jobStartedAtMs()) / 1000));
+        const projectedTotal = Math.round((el * 100) / p);
+        this.estimatedTotalSec.set(Math.max(el + 6, projectedTotal));
+        this.lastCalibratedPercent = p;
+      }
+    }, 1000);
     try {
       await this.signalr.joinJobGroup(jobId);
     } catch {

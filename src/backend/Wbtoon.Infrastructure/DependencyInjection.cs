@@ -37,6 +37,10 @@ public static class DependencyInjection
         services.AddDataProtection();
         services.AddMemoryCache();
         services.AddHttpClient();
+        services.AddHttpClient(PythonAiWorkerClient.HttpClientName, client =>
+        {
+            client.Timeout = TimeSpan.FromMinutes(10);
+        });
 
         services.AddSingleton<BoundedDiagnosticTracer>();
         services.AddSingleton<IDiagnosticTracer>(sp => sp.GetRequiredService<BoundedDiagnosticTracer>());
