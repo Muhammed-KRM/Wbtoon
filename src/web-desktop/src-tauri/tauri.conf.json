@@ -11,15 +11,7 @@
   },
   "app": {
     "withGlobalTauri": true,
-    "windows": [
-      {
-        "label": "main",
-        "title": "Wbtoon AI Studio — Native WebView2",
-        "width": 1360,
-        "height": 880,
-        "resizable": true
-      }
-    ]
+    "windows": []
   },
   "bundle": {
     "active": false,

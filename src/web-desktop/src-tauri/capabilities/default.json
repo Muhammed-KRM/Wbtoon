@@ -3,6 +3,7 @@
   "identifier": "default",
   "description": "Default capability for Wbtoon AI Studio Native WebView2 desktop window",
   "windows": ["main"],
+  "webviews": ["main-ui"],
   "remote": {
     "urls": ["http://127.0.0.1:4400/*", "http://localhost:4400/*"]
   },

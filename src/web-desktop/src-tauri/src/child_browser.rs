@@ -1,6 +1,6 @@
 use std::net::IpAddr;
 #[cfg(feature = "desktop-gui")]
-use std::sync::{Arc, Condvar, Mutex};
+use std::sync::{mpsc, Arc, Condvar, Mutex};
 #[cfg(feature = "desktop-gui")]
 use std::time::{Duration, Instant};
 use url::Url;
@@ -141,18 +141,24 @@ pub struct EmbeddedBrowserState {
 }
 
 #[cfg(feature = "desktop-gui")]
-fn resolve_persistent_webview2_dir() -> std::path::PathBuf {
-    let base = std::env::var_os("LOCALAPPDATA")
-        .map(std::path::PathBuf::from)
-        .unwrap_or_else(std::env::temp_dir);
-    let profile_dir = base.join("WbtoonStudio").join("webview2-profile");
-    let _ = std::fs::create_dir_all(&profile_dir);
-    profile_dir
+fn run_on_ui<T: Send + 'static>(
+    app: &tauri::AppHandle,
+    f: impl FnOnce(tauri::AppHandle) -> Result<T, String> + Send + 'static,
+) -> Result<T, String> {
+    let (tx, rx) = mpsc::sync_channel(1);
+    let app_for_closure = app.clone();
+    app.run_on_main_thread(move || {
+        let _ = tx.send(f(app_for_closure));
+    })
+    .map_err(|e| format!("Failed to dispatch to UI thread: {e}"))?;
+
+    rx.recv_timeout(Duration::from_secs(8))
+        .map_err(|_| "Timed out waiting for desktop UI thread.".to_string())?
 }
 
 #[cfg(feature = "desktop-gui")]
 #[tauri::command]
-pub fn wb_webview_open(
+pub async fn wb_webview_open(
     app: tauri::AppHandle,
     state: tauri::State<'_, EmbeddedBrowserState>,
     url: String,
@@ -166,87 +172,92 @@ pub fn wb_webview_open(
     let validated = normalize_and_validate_external_url(&url)?;
     let parsed: Url = validated.parse().map_err(|e: url::ParseError| e.to_string())?;
     let rect = sanitize_bounds(x, y, width, height);
+    let capture_slot = Arc::clone(&state.capture_slot);
+    let validated_ret = validated.clone();
 
-    if let Some(existing) = app.get_webview(CHILD_WEBVIEW_LABEL) {
-        existing
-            .set_position(LogicalPosition::new(rect.x, rect.y))
-            .map_err(|e| e.to_string())?;
-        existing
-            .set_size(LogicalSize::new(rect.width, rect.height))
-            .map_err(|e| e.to_string())?;
-        let _ = existing.show();
-        existing.navigate(parsed).map_err(|e| e.to_string())?;
-        return Ok(validated);
-    }
+    run_on_ui(&app, move |app_handle| {
+        if let Some(existing) = app_handle.get_webview(CHILD_WEBVIEW_LABEL) {
+            existing
+                .set_position(LogicalPosition::new(rect.x, rect.y))
+                .map_err(|e| e.to_string())?;
+            existing
+                .set_size(LogicalSize::new(rect.width, rect.height))
+                .map_err(|e| e.to_string())?;
+            let _ = existing.show();
+            existing.navigate(parsed).map_err(|e| e.to_string())?;
+            return Ok(validated_ret);
+        }
 
-    let window = app
-        .get_window("main")
-        .ok_or_else(|| "Main window not available for child WebView2".to_string())?;
+        let window = app_handle
+            .get_window("main")
+            .ok_or_else(|| "Main raw window not available for child WebView2".to_string())?;
 
-    let slot_for_nav = Arc::clone(&state.capture_slot);
-    let app_for_nav = app.clone();
-    let app_for_unwrapped = app.clone();
+        let app_for_nav = app_handle.clone();
+        let app_for_unwrapped = app_handle.clone();
 
-    let builder = WebviewBuilder::new(CHILD_WEBVIEW_LABEL, WebviewUrl::External(parsed))
-        .data_directory(resolve_persistent_webview2_dir())
-        .initialization_script(include_str!(
-            "../../../packages/universal-capture/dist/universal-capture.iife.js"
-        ))
-        .on_navigation(move |nav_url| {
-            let nav_str = nav_url.as_str();
-            if let Some(decoded_res) = decode_bridge_navigation_url(nav_str) {
-                let (lock, cvar) = &*slot_for_nav;
-                if let Ok(mut guard) = lock.lock() {
-                    guard.0 = guard.0.saturating_add(1);
-                    guard.1 = Some(decoded_res.clone());
-                    cvar.notify_all();
-                }
-                if let Ok(payload) = decoded_res {
-                    let _ = app_for_nav.emit("wb-webview-captured", payload);
-                }
-                return false;
-            }
-
-            if nav_url.scheme() == "about" || nav_url.scheme() == "data" || nav_url.scheme() == "blob" {
-                return true;
-            }
-
-            if let Some(unwrapped) = try_unwrap_duckduckgo_redirect(nav_url) {
-                if !is_private_or_reserved_host(unwrapped.host_str().unwrap_or_default()) {
-                    let app_clone = app_for_unwrapped.clone();
-                    std::thread::spawn(move || {
-                        if let Some(wv) = app_clone.get_webview(CHILD_WEBVIEW_LABEL) {
-                            let _ = wv.navigate(unwrapped);
-                        }
-                    });
+        let builder = WebviewBuilder::new(CHILD_WEBVIEW_LABEL, WebviewUrl::External(parsed))
+            .initialization_script(include_str!(
+                "../../../packages/universal-capture/dist/universal-capture.iife.js"
+            ))
+            .on_navigation(move |nav_url| {
+                let nav_str = nav_url.as_str();
+                if let Some(decoded_res) = decode_bridge_navigation_url(nav_str) {
+                    let (lock, cvar) = &*capture_slot;
+                    if let Ok(mut guard) = lock.lock() {
+                        guard.0 = guard.0.saturating_add(1);
+                        guard.1 = Some(decoded_res.clone());
+                        cvar.notify_all();
+                    }
+                    if let Ok(payload) = decoded_res {
+                        let _ = app_for_nav.emit("wb-webview-captured", payload);
+                    }
                     return false;
                 }
-            }
 
-            if (nav_url.scheme() != "http" && nav_url.scheme() != "https")
-                || is_private_or_reserved_host(nav_url.host_str().unwrap_or_default())
-            {
-                return false;
-            }
+                if nav_url.scheme() == "about"
+                    || nav_url.scheme() == "data"
+                    || nav_url.scheme() == "blob"
+                {
+                    return true;
+                }
 
-            let _ = app_for_nav.emit("wb-webview-navigated", nav_str.to_string());
-            true
-        });
+                if let Some(unwrapped) = try_unwrap_duckduckgo_redirect(nav_url) {
+                    if !is_private_or_reserved_host(unwrapped.host_str().unwrap_or_default()) {
+                        let app_clone = app_for_unwrapped.clone();
+                        std::thread::spawn(move || {
+                            if let Some(wv) = app_clone.get_webview(CHILD_WEBVIEW_LABEL) {
+                                let _ = wv.navigate(unwrapped);
+                            }
+                        });
+                        return false;
+                    }
+                }
 
-    window
-        .add_child(
-            builder,
-            LogicalPosition::new(rect.x, rect.y),
-            LogicalSize::new(rect.width, rect.height),
-        )
-        .map_err(|e| format!("Failed to attach native WebView2 child view: {e}"))?;
+                if (nav_url.scheme() != "http" && nav_url.scheme() != "https")
+                    || is_private_or_reserved_host(nav_url.host_str().unwrap_or_default())
+                {
+                    return false;
+                }
 
-    Ok(validated)
+                let _ = app_for_nav.emit("wb-webview-navigated", nav_str.to_string());
+                true
+            });
+
+        window
+            .add_child(
+                builder,
+                LogicalPosition::new(rect.x, rect.y),
+                LogicalSize::new(rect.width, rect.height),
+            )
+            .map_err(|e| format!("Failed to attach native WebView2 child view: {e}"))?;
+
+        Ok(validated_ret)
+    })
 }
 
 #[cfg(feature = "desktop-gui")]
 #[tauri::command]
-pub fn wb_webview_bounds(
+pub async fn wb_webview_bounds(
     app: tauri::AppHandle,
     x: f64,
     y: f64,
@@ -255,69 +266,75 @@ pub fn wb_webview_bounds(
 ) -> Result<(), String> {
     use tauri::{LogicalPosition, LogicalSize, Manager};
     let rect = sanitize_bounds(x, y, width, height);
-    if let Some(webview) = app.get_webview(CHILD_WEBVIEW_LABEL) {
-        webview
-            .set_position(LogicalPosition::new(rect.x, rect.y))
-            .map_err(|e| e.to_string())?;
-        webview
-            .set_size(LogicalSize::new(rect.width, rect.height))
-            .map_err(|e| e.to_string())?;
-    }
-    Ok(())
+    run_on_ui(&app, move |app_handle| {
+        if let Some(webview) = app_handle.get_webview(CHILD_WEBVIEW_LABEL) {
+            webview
+                .set_position(LogicalPosition::new(rect.x, rect.y))
+                .map_err(|e| e.to_string())?;
+            webview
+                .set_size(LogicalSize::new(rect.width, rect.height))
+                .map_err(|e| e.to_string())?;
+        }
+        Ok(())
+    })
 }
 
 #[cfg(feature = "desktop-gui")]
 #[tauri::command]
-pub fn wb_webview_navigate(app: tauri::AppHandle, url: String) -> Result<String, String> {
+pub async fn wb_webview_navigate(app: tauri::AppHandle, url: String) -> Result<String, String> {
     use tauri::Manager;
     let validated = normalize_and_validate_external_url(&url)?;
     let parsed: Url = validated.parse().map_err(|e: url::ParseError| e.to_string())?;
-    let webview = app
-        .get_webview(CHILD_WEBVIEW_LABEL)
-        .ok_or_else(|| "Embedded WebView2 is not open.".to_string())?;
-    webview.navigate(parsed).map_err(|e| e.to_string())?;
-    Ok(validated)
+    let validated_ret = validated.clone();
+    run_on_ui(&app, move |app_handle| {
+        let webview = app_handle
+            .get_webview(CHILD_WEBVIEW_LABEL)
+            .ok_or_else(|| "Embedded WebView2 is not open.".to_string())?;
+        webview.navigate(parsed).map_err(|e| e.to_string())?;
+        Ok(validated_ret)
+    })
 }
 
 #[cfg(feature = "desktop-gui")]
 #[tauri::command]
-pub fn wb_webview_history(app: tauri::AppHandle, action: String) -> Result<(), String> {
+pub async fn wb_webview_history(app: tauri::AppHandle, action: String) -> Result<(), String> {
     use tauri::Manager;
-    let webview = app
-        .get_webview(CHILD_WEBVIEW_LABEL)
-        .ok_or_else(|| "Embedded WebView2 is not open.".to_string())?;
-    let script = match action.trim().to_ascii_lowercase().as_str() {
-        "back" => "history.back();",
-        "forward" => "history.forward();",
-        _ => "location.reload();",
-    };
-    webview.eval(script).map_err(|e| e.to_string())
+    run_on_ui(&app, move |app_handle| {
+        let webview = app_handle
+            .get_webview(CHILD_WEBVIEW_LABEL)
+            .ok_or_else(|| "Embedded WebView2 is not open.".to_string())?;
+        let script = match action.trim().to_ascii_lowercase().as_str() {
+            "back" => "history.back();",
+            "forward" => "history.forward();",
+            _ => "location.reload();",
+        };
+        webview.eval(script).map_err(|e| e.to_string())
+    })
 }
 
 #[cfg(feature = "desktop-gui")]
 #[tauri::command]
-pub fn wb_webview_visibility(app: tauri::AppHandle, visible: bool) -> Result<(), String> {
+pub async fn wb_webview_visibility(app: tauri::AppHandle, visible: bool) -> Result<(), String> {
     use tauri::Manager;
-    if let Some(webview) = app.get_webview(CHILD_WEBVIEW_LABEL) {
-        if visible {
-            webview.show().map_err(|e| e.to_string())?;
-        } else {
-            webview.hide().map_err(|e| e.to_string())?;
+    run_on_ui(&app, move |app_handle| {
+        if let Some(webview) = app_handle.get_webview(CHILD_WEBVIEW_LABEL) {
+            if visible {
+                webview.show().map_err(|e| e.to_string())?;
+            } else {
+                webview.hide().map_err(|e| e.to_string())?;
+            }
         }
-    }
-    Ok(())
+        Ok(())
+    })
 }
 
 #[cfg(feature = "desktop-gui")]
 #[tauri::command]
-pub fn wb_webview_capture(
+pub async fn wb_webview_capture(
     app: tauri::AppHandle,
     state: tauri::State<'_, EmbeddedBrowserState>,
 ) -> Result<CaptureBridgePayload, String> {
     use tauri::Manager;
-    let webview = app
-        .get_webview(CHILD_WEBVIEW_LABEL)
-        .ok_or_else(|| "Embedded WebView2 is not open.".to_string())?;
 
     let baseline_seq = {
         let (lock, _) = &*state.capture_slot;
@@ -371,7 +388,12 @@ pub fn wb_webview_capture(
         })();
     "#;
 
-    webview.eval(capture_js).map_err(|e| e.to_string())?;
+    run_on_ui(&app, move |app_handle| {
+        let webview = app_handle
+            .get_webview(CHILD_WEBVIEW_LABEL)
+            .ok_or_else(|| "Embedded WebView2 is not open.".to_string())?;
+        webview.eval(capture_js).map_err(|e| e.to_string())
+    })?;
 
     let (lock, cvar) = &*state.capture_slot;
     let deadline = Instant::now() + Duration::from_secs(4);
@@ -398,12 +420,14 @@ pub fn wb_webview_capture(
 
 #[cfg(feature = "desktop-gui")]
 #[tauri::command]
-pub fn wb_webview_close(app: tauri::AppHandle) -> Result<(), String> {
+pub async fn wb_webview_close(app: tauri::AppHandle) -> Result<(), String> {
     use tauri::Manager;
-    if let Some(webview) = app.get_webview(CHILD_WEBVIEW_LABEL) {
-        webview.close().map_err(|e| e.to_string())?;
-    }
-    Ok(())
+    run_on_ui(&app, move |app_handle| {
+        if let Some(webview) = app_handle.get_webview(CHILD_WEBVIEW_LABEL) {
+            webview.close().map_err(|e| e.to_string())?;
+        }
+        Ok(())
+    })
 }
 
 #[cfg(test)]

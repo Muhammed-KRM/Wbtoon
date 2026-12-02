@@ -553,7 +553,8 @@ export class BrowserWorkspaceComponent implements OnInit, OnDestroy {
     this.busy.set(true);
     try {
       if (this.renderMode() === 'webview2' && this.isNativeDesktop()) {
-        setTimeout(() => { void this.openOrNavigateNativeWebView(q, pushHistory); }, 30);
+        await new Promise((r) => setTimeout(r, 30));
+        await this.openOrNavigateNativeWebView(q, pushHistory);
         return;
       }
 
@@ -594,8 +595,13 @@ export class BrowserWorkspaceComponent implements OnInit, OnDestroy {
       } else {
         this.statusMessage.set(`${proxyRes.title} (${proxyRes.images.length} görsel, ${proxyRes.links.length} bağlantı)`);
       }
-    } catch {
-      this.statusMessage.set('Sayfa tarayıcı köprüsünden açılamadı; URL veya "Açık Sekmeyi Canlı Yansıt" modunu dene.');
+    } catch (err: unknown) {
+      const msg = err instanceof Error ? err.message : String(err);
+      this.statusMessage.set(
+        this.renderMode() === 'webview2'
+          ? `Native WebView2 hatası: ${msg}`
+          : 'Sayfa tarayıcı köprüsünden açılamadı; URL veya "Açık Sekmeyi Canlı Yansıt" modunu dene.'
+      );
     } finally {
       this.busy.set(false);
     }

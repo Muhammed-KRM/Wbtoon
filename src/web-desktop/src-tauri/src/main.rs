@@ -7,25 +7,64 @@ pub mod wgc_capture;
 fn main() {
     #[cfg(feature = "desktop-gui")]
     {
-        use tauri::Manager;
+        use std::net::TcpStream;
+        use std::time::Duration;
+        use tauri::{webview::WebviewBuilder, window::WindowBuilder, LogicalPosition, LogicalSize, WebviewUrl};
 
         tauri::Builder::default()
             .manage(child_browser::EmbeddedBrowserState::default())
             .setup(|app| {
-                if let Ok(initial_url) = std::env::var("WBTOON_INITIAL_URL") {
+                let window = WindowBuilder::new(app, "main")
+                    .title("Wbtoon AI Studio — Native WebView2")
+                    .inner_size(1360.0, 880.0)
+                    .resizable(true)
+                    .build()?;
+
+                let ui_url = if let Ok(initial_url) = std::env::var("WBTOON_INITIAL_URL") {
                     let trimmed = initial_url.trim();
                     if !trimmed.is_empty() {
-                        if let Some(main_win) = app.get_webview_window("main") {
-                            let encoded: String =
-                                url::form_urlencoded::byte_serialize(trimmed.as_bytes()).collect();
-                            if let Ok(parsed) =
-                                format!("http://127.0.0.1:4400/browser?url={encoded}").parse()
-                            {
-                                let _ = main_win.navigate(parsed);
-                            }
-                        }
+                        let encoded: String =
+                            url::form_urlencoded::byte_serialize(trimmed.as_bytes()).collect();
+                        WebviewUrl::External(
+                            format!("http://127.0.0.1:4400/browser?url={encoded}")
+                                .parse()
+                                .expect("valid dev browser url"),
+                        )
+                    } else if TcpStream::connect_timeout(
+                        &"127.0.0.1:4400".parse().unwrap(),
+                        Duration::from_millis(150),
+                    )
+                    .is_ok()
+                    {
+                        WebviewUrl::External("http://127.0.0.1:4400/browser".parse().unwrap())
+                    } else {
+                        WebviewUrl::App("index.html".into())
                     }
-                }
+                } else if TcpStream::connect_timeout(
+                    &"127.0.0.1:4400".parse().unwrap(),
+                    Duration::from_millis(150),
+                )
+                .is_ok()
+                {
+                    WebviewUrl::External("http://127.0.0.1:4400/browser".parse().unwrap())
+                } else {
+                    WebviewUrl::App("index.html".into())
+                };
+
+                let size = window
+                    .inner_size()
+                    .map(|s| {
+                        let scale = window.scale_factor().unwrap_or(1.0);
+                        LogicalSize::new(s.width as f64 / scale, s.height as f64 / scale)
+                    })
+                    .unwrap_or_else(|_| LogicalSize::new(1360.0, 880.0));
+
+                window.add_child(
+                    WebviewBuilder::new("main-ui", ui_url).auto_resize(),
+                    LogicalPosition::new(0.0, 0.0),
+                    size,
+                )?;
+
                 Ok(())
             })
             .invoke_handler(tauri::generate_handler![
