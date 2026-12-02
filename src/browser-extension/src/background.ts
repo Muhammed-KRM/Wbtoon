@@ -73,7 +73,7 @@ async function handleTranslateChunk(msg: TranslateChunkRequestMessage): Promise<
   }
 
   try {
-    const resp = await fetch(`${base}/api/v1/browser/translate-images`, {
+    const resp = await fetch(`${base}/api/v1/browser/translate`, {
       method: 'POST',
       headers: {
         'Content-Type': 'application/json',
@@ -108,10 +108,11 @@ async function handleTranslateChunk(msg: TranslateChunkRequestMessage): Promise<
         let translatedDataUrl: string | null = null;
         if (page.translatedStorageKey) {
           const encodedKey = page.translatedStorageKey
+            .replace(/^\/+/, '')
             .split('/')
             .map((seg) => encodeURIComponent(seg))
             .join('/');
-          const imgResp = await fetch(`${base}/api/v1/storage/files/${encodedKey}`);
+          const imgResp = await fetch(`${base}/api/v1/translate/storage/${encodedKey}`);
           if (imgResp.ok) {
             translatedDataUrl = await blobToDataUrl(await imgResp.blob());
           }
