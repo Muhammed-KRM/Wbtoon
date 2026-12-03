@@ -9,13 +9,17 @@
 ## 1. Aktif Devir Kimliği
 | Alan | Değer |
 | :--- | :--- |
-| **Devir Numarası** | **`#018`** (⚡ Oto-Hızlı Tüm Sayfa Lazy/Uzun Şerit Düzeltmeleri + LLM Boş Yanıt/Fallback Koruması & Önbellek Zehirlenmesi Önleme) |
-| **Son Güncelleme (ISO-8601)** | `2026-12-03T00:32:00+03:00` |
+| **Devir Numarası** | **`#019`** (Devir #018 Çekim Doğrulaması, Tam Test/Derleme Onayı & Canlı Ortam Senkronizasyonu) |
+| **Son Güncelleme (ISO-8601)** | `2026-12-03T17:46:30+03:00` |
 | **Ortam / Donanım** | `Windows`, `NVIDIA GeForce GTX 1650 (4096 MiB)`, `15.9 GB RAM`, `.NET 10.0.403`, `Python 3.12.16 (.venv)`, `ONNX Runtime 1.24.4 CUDA`, `Angular 22.3 / Node v26.13.0`, `Flutter 3.50.1 / Dart 3.14.0`, `Rust/Cargo 1.100.1`, `adb 37.0.3`, `Docker 29.8.1` |
-| **Aktif Test / Kalite Kapısı** | `.NET UnitTests: 46/46 PASS` \| `TS universal-capture Vitest: 6/6 PASS` \| `TS browser-extension Vitest: 8/8 PASS` \| *(Devir #017'de doğrulanan değişmemiş modüller: `.NET IntegrationTests: 5/5`, `Python ruff/pytest: 32/32`, `Angular Vitest: 9/9`, `Flutter: 11/11`, `Rust cargo test: 11/11`, `Store Compliance: PASS`)* |
+| **Aktif Test / Kalite Kapısı** | `.NET UnitTests: 46/46 PASS` \| `.NET IntegrationTests: 5/5 PASS` \| `TS universal-capture Vitest: 6/6 PASS` \| `TS browser-extension Vitest: 8/8 PASS` \| `Python ruff/pytest: 32/32 PASS` \| `Angular Vitest: 9/9 PASS` \| `Flutter: 11/11 PASS` \| `Rust cargo test: 11/11 PASS` \| `Store Compliance: PASS` \| **Toplam: 128/128 Test PASS** |
 | **Aktif Branch / Uzak Repo** | `main` (`https://github.com/Muhammed-KRM/Wbtoon.git`) |
 
-## 2. Tamamlanan İşler Geçmişi (`Devir #018 .. #001`)
+## 2. Tamamlanan İşler Geçmişi (`Devir #019 .. #001`)
+- ✅ **Devir #019 (Devir #018 Çekim Doğrulaması & Canlı Ortam Senkronizasyonu):**
+  - Diğer bilgisayardan gelen `fdd8076` (`Devir #018`) değişiklikleri üzerinde bu makinede tüm etkilenen testler ve paket derlemeleri doğrulandı (`.NET UnitTests: 46/46 PASS`, `.NET IntegrationTests: 5/5 PASS`, `universal-capture: 6/6 PASS` + `dist/universal-capture.iife.js`, `browser-extension: typecheck + 8/8 PASS` + `dist/`).
+  - Canlı servisler (`5305` AI Worker `low_vram_mode=false, use_cuda=true`, `5301` `.NET 10 API`, `4400` Angular Web Studio) ve Docker konteynerleri (`wbtoon-dev-postgres/redis/rabbitmq/minio` `healthy`) doğrulandı; başlangıçtaki PostgreSQL açılış kaynaklı geçici bağlantı hatası giderildi.
+  - Çalışma ağacı temiz; sonraki bilgisayarda/oturumda `git pull` sonrası `wbtoon-baslat-web.bat` (veya `wbtoon-eklenti-derle.bat`) ile doğrudan devam edilebilir.
 - ✅ **Devir #018 (Oto-Hızlı Tüm Sayfa Lazy/Uzun Şerit Düzeltmeleri + LLM Boş Yanıt/Fallback Koruması & Önbellek Zehirlenmesi Önleme):**
   - **Lazy / Kaydırılmamış Görsel Yakalama (`src/packages/universal-capture/src/dom-ranker.ts`, `tests/dom-ranker.spec.ts`):** `loading="lazy"`, `data-src` / `data-lazy-src` / `data-original` / `data-url` ve `data:image/gif` yer tutucularını gerçek mutlak URL olarak çözen `resolveImgSource` & okuyucu konteyneri/lazy sınıfı algılama eklendi; sayfa altına kaydırmadan tüm şeritler sırasıyla yakalanır hale getirildi (`6/6 Vitest PASS`).
   - **Çoklu Segment Bbox Eşleme & İndirme İzolasyonu (`PageTranslationService.cs`, `BrowserProxyService.cs`, `LiveScreenTranslateTests.cs`):** `TranslateLiveScreenAsync` içinde `SliceMap` üzerinden segment-yerel koordinatları gerçek sayfa koordinatlarına eşleyen `MapBlockToPageCoordinates` eklendi (`3200px` üzeri şeritlerde alt balonların tepeye yığılması düzeltildi). `TranslateRemoteOverlaysAsync` içinde tek görsel indirme hatasının tüm paketi düşürmesi engellendi.
